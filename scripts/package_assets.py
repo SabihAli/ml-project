@@ -3,7 +3,8 @@
 The model weights are proprietary: `.gitignore` keeps every `*.pt` / `*.pth` / `*.onnx` /
 `*.engine` out of the repository, so a fresh clone cannot run the pipeline on its own. This
 script collects exactly the gitignored files `gsr_pipeline/configs/default.yaml` loads into one
-zip, which is handed over out of band and unpacked at the repo root.
+zip, which is handed over out of band and unpacked at the repo root. `scripts/assets/ASSETS_GUIDE.md`
+goes in at the zip root, explaining where each file belongs and what reads it.
 
 Not included, deliberately:
   * the NBJW pitch-calibration assets (~1.06 GB, which is where this bundle's weight used to go).
@@ -65,30 +66,7 @@ ENGINES = [
     "data/pretrained_models/calibration/nbjw_lines_540x960_fp16.engine",
 ]
 
-README = """cv_service pipeline assets
-==========================
-
-Proprietary model weights and calibration checkpoints. Do not redistribute; do not commit them
-to the repository (.gitignore already refuses them).
-
-Unpack at the cv_service repo root, preserving paths:
-
-    unzip cv_service_assets.zip -d /path/to/cv_service
-
-This bundle holds only the models trained in-house. Everything else the pipeline needs is
-public and arrives on its own:
-
-  * NBJW pitch calibration (SV_kp, SV_lines): downloaded from Zenodo on first run. For the
-    ONNX backend, export them once with
-        python scripts/path_b/calibration/export_nbjw.py
-  * TensorRT engines: built for one GPU and TRT version, so they cannot be shipped. The
-    pipeline builds the missing ones at startup (detector.auto_build_engine /
-    ball_specialist / calibration, all default true); the first build takes a few minutes.
-  * Datasets: see docs/guides/BALL_TEMPORAL_GUIDE.md section 3.
-
-Run `python scripts/package_assets.py --with-calibration` for a bundle that also carries the
-calibration assets, for a host with no internet access.
-"""
+GUIDE_SRC = "scripts/assets/ASSETS_GUIDE.md"   # packed at the zip root as ASSETS_GUIDE.md
 
 
 def main() -> int:
@@ -106,6 +84,11 @@ def main() -> int:
         wanted += [(p, False) for p in CALIBRATION]
     if args.include_engines:
         wanted += [(p, False) for p in ENGINES]
+
+    guide = REPO_ROOT / GUIDE_SRC
+    if not guide.is_file():
+        print(f"MISSING (required): {GUIDE_SRC}")
+        return 1
 
     out = (REPO_ROOT / args.output).resolve()
     missing_required: list[str] = []
@@ -128,7 +111,7 @@ def main() -> int:
     if out.exists():
         out.unlink()
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1, allowZip64=True) as zf:
-        zf.writestr("ASSETS_README.txt", README)
+        zf.write(REPO_ROOT / GUIDE_SRC, "ASSETS_GUIDE.md")
         for rel, size in packed:
             print(f"  + {rel}  ({size / 1e6:.1f} MB)")
             zf.write(REPO_ROOT / rel, rel)
