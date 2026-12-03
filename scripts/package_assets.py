@@ -20,9 +20,13 @@ Not included, deliberately:
   * datasets under `data/gsr/`, `data/mock_dataset/` etc. -- hundreds of GB, and only evaluation
     needs them (`docs/guides/BALL_TEMPORAL_GUIDE.md` section 3 downloads them).
 
+`--with-best-batch` adds what the 79.77% batch chain needs (`docs/architecture/BEST_PIPELINE.md`):
+the 1920 student, the T2 ball teacher, crop model c1, and the frozen dumps that let the chain be
+replayed and rescored on CPU without a GPU.
+
 Usage:
     python scripts/package_assets.py [--output cv_service_assets.zip]
-                                     [--with-calibration] [--include-engines]
+                                     [--with-best-batch] [--with-calibration] [--include-engines]
 """
 
 from __future__ import annotations
@@ -59,6 +63,26 @@ CALIBRATION: list[str] = [
     "data/pretrained_models/osnet/osnet_x1_0_imagenet.pth",
 ]
 
+# --with-best-batch: the 79.77% test GS-HOTA batch chain (docs/architecture/BEST_PIPELINE.md).
+# Weights, for re-running inference on a GPU. `scripts/downstream/tracker/oc_replay.py` reads
+# TEACHER_OFFS="-1,1", so the student is the forward-looking 5-channel one.
+BEST_BATCH_WEIGHTS: list[str] = [
+    "runs/student/d3_s1920_c5_fwd_t03/weights/best.pt",      # --student, athletes at 1920
+    "runs/crop_model/c1_osnet_256/weights/best.pt",          # --crop, roles / jersey digits / team embedding
+    "runs/teacher/t2m_s1920_ft/weights/best.pt",             # T2 ball teacher, for the candidate dumps
+]
+
+# Frozen intermediates. With these, oc_replay.py reproduces 79.77% on CPU with no weights and no
+# GPU -- the detections, crop-model outputs and NBJW dumps are already in them. Glob patterns.
+BEST_BATCH_DUMPS: list[str] = [
+    "data/outputs/downstream/tracker/run_test/dets/*/dets.pkl",   # gshota_live.py --save_dets, variant C
+    "data/outputs/downstream/tracker/emb/test/*.npz",             # embed_dets.py crop-model outputs
+    "data/outputs/downstream/calibration/nbjw_k5/*.pkl",          # collect_nbjw_cpu.py, every 5th frame
+    "data/outputs/pipeline_improvement_1/phase3b/teacher_yolo/candidates/t2m_s1920_ft/*.json",
+    "data/outputs/downstream/tracker/oc_replay_test.md",          # the recorded numbers, to diff against
+    "data/outputs/downstream/tracker/oc_replay_test.json",
+]
+
 ENGINES = [
     "runs/yolo26s_athlete_ball/best_736x1280_fp16.engine",
     "runs/ball_temporal/c5c/ball_specialist_c5c_fp16.engine",
@@ -72,6 +96,9 @@ GUIDE_SRC = "scripts/assets/ASSETS_GUIDE.md"   # packed at the zip root as ASSET
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--output", default="cv_service_assets.zip", help="zip path, relative to the repo root")
+    ap.add_argument("--with-best-batch", action="store_true",
+                    help="also pack the 79.77%% batch chain: the 1920 student, T2 ball teacher and crop "
+                         "model c1, plus the frozen dumps that replay it on CPU (+~180 MB)")
     ap.add_argument("--with-calibration", action="store_true",
                     help="also pack the NBJW calibration checkpoints/ONNX and the OSNet init "
                          "(+1.06 GB): only needed on a host that cannot reach Zenodo")
@@ -80,6 +107,14 @@ def main() -> int:
     args = ap.parse_args()
 
     wanted = list(ASSETS)
+    if args.with_best_batch:
+        wanted += [(p, True) for p in BEST_BATCH_WEIGHTS]
+        for pattern in BEST_BATCH_DUMPS:
+            hits = sorted(q.relative_to(REPO_ROOT).as_posix() for q in REPO_ROOT.glob(pattern))
+            if not hits:
+                print(f"MISSING (required): {pattern} matched nothing")
+                return 1
+            wanted += [(h, True) for h in hits]
     if args.with_calibration:
         wanted += [(p, False) for p in CALIBRATION]
     if args.include_engines:
