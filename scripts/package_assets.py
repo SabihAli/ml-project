@@ -6,13 +6,22 @@ script collects exactly the gitignored files `gsr_pipeline/configs/default.yaml`
 zip, which is handed over out of band and unpacked at the repo root.
 
 Not included, deliberately:
+  * the NBJW pitch-calibration assets (~1.06 GB, which is where this bundle's weight used to go).
+    `SV_kp` and `SV_lines` are third-party checkpoints that `calibrate.py::_ensure_download`
+    pulls from Zenodo on first run, and `nbjw_*_540x960.onnx` are exports of those same two
+    networks -- packing both ships the same model twice. Regenerate the ONNX with
+    `python scripts/path_b/calibration/export_nbjw.py`. `--with-calibration` packs them anyway,
+    for an air-gapped host.
+  * `osnet_x1_0_imagenet.pth` -- public ImageNet init, only crop-model *training* needs it.
+    `--with-calibration` includes it too.
   * `*_fp16.engine` TensorRT engines -- built for one GPU + TRT version and refused on any other
     host. The pipeline rebuilds them at startup (`detector.auto_build_engine` and friends).
   * datasets under `data/gsr/`, `data/mock_dataset/` etc. -- hundreds of GB, and only evaluation
     needs them (`docs/guides/BALL_TEMPORAL_GUIDE.md` section 3 downloads them).
 
 Usage:
-    python scripts/package_assets.py [--output cv_service_assets.zip] [--include-engines]
+    python scripts/package_assets.py [--output cv_service_assets.zip]
+                                     [--with-calibration] [--include-engines]
 """
 
 from __future__ import annotations
@@ -23,7 +32,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# (path relative to the repo root, required?)
+# The proprietary weights: trained here, unavailable anywhere else. (path, required?)
 ASSETS: list[tuple[str, bool]] = [
     # Athlete/ball detector -- configs/default.yaml detector.onnx_path
     ("runs/yolo26s_athlete_ball/best_736x1280.onnx", True),
@@ -31,17 +40,22 @@ ASSETS: list[tuple[str, bool]] = [
     ("runs/yolo26s_athlete_ball/best_1280x1280.onnx", False),
     ("runs/yolo26s_athlete_ball/best_1280x1280.onnx.json", False),
     ("runs/yolo26s_athlete_ball/best.pt", False),
+    ("runs/yolo26s_athlete_ball/args.yaml", False),
     # Temporal ball specialist c5c -- ball_specialist.onnx_path
     ("runs/ball_temporal/c5c/ball_specialist_c5c.onnx", True),
     ("runs/ball_temporal/c5c/ball_specialist_c5c.onnx.json", True),
     ("runs/ball_temporal/c5c/best.pt", False),
-    # Pitch calibration -- calibration.checkpoint_kp / checkpoint_l / onnx_kp / onnx_l
-    ("data/pretrained_models/calibration/SV_kp", True),
-    ("data/pretrained_models/calibration/SV_lines", True),
-    ("data/pretrained_models/calibration/nbjw_kp_540x960.onnx", False),
-    ("data/pretrained_models/calibration/nbjw_lines_540x960.onnx", False),
-    # OSNet ImageNet init -- crop-model training (scripts/downstream/crop_model/)
-    ("data/pretrained_models/osnet/osnet_x1_0_imagenet.pth", False),
+    ("runs/ball_temporal/c5c/args.json", False),
+]
+
+# Public, fetched or regenerated on demand -- only --with-calibration packs these. SV_kp and
+# SV_lines auto-download from Zenodo; the nbjw ONNX are exports of those two checkpoints.
+CALIBRATION: list[str] = [
+    "data/pretrained_models/calibration/SV_kp",
+    "data/pretrained_models/calibration/SV_lines",
+    "data/pretrained_models/calibration/nbjw_kp_540x960.onnx",
+    "data/pretrained_models/calibration/nbjw_lines_540x960.onnx",
+    "data/pretrained_models/osnet/osnet_x1_0_imagenet.pth",
 ]
 
 ENGINES = [
@@ -61,22 +75,35 @@ Unpack at the cv_service repo root, preserving paths:
 
     unzip cv_service_assets.zip -d /path/to/cv_service
 
-TensorRT engines are not included -- they are built for one GPU and TRT version. The pipeline
-builds the missing ones at startup (detector.auto_build_engine / ball_specialist /
-calibration, all default true); the first build takes a few minutes.
+This bundle holds only the models trained in-house. Everything else the pipeline needs is
+public and arrives on its own:
 
-Datasets are not included: see docs/guides/BALL_TEMPORAL_GUIDE.md section 3.
+  * NBJW pitch calibration (SV_kp, SV_lines): downloaded from Zenodo on first run. For the
+    ONNX backend, export them once with
+        python scripts/path_b/calibration/export_nbjw.py
+  * TensorRT engines: built for one GPU and TRT version, so they cannot be shipped. The
+    pipeline builds the missing ones at startup (detector.auto_build_engine /
+    ball_specialist / calibration, all default true); the first build takes a few minutes.
+  * Datasets: see docs/guides/BALL_TEMPORAL_GUIDE.md section 3.
+
+Run `python scripts/package_assets.py --with-calibration` for a bundle that also carries the
+calibration assets, for a host with no internet access.
 """
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--output", default="cv_service_assets.zip", help="zip path, relative to the repo root")
+    ap.add_argument("--with-calibration", action="store_true",
+                    help="also pack the NBJW calibration checkpoints/ONNX and the OSNet init "
+                         "(+1.06 GB): only needed on a host that cannot reach Zenodo")
     ap.add_argument("--include-engines", action="store_true",
                     help="also pack the local TensorRT engines (only useful on an identical GPU/TRT host)")
     args = ap.parse_args()
 
     wanted = list(ASSETS)
+    if args.with_calibration:
+        wanted += [(p, False) for p in CALIBRATION]
     if args.include_engines:
         wanted += [(p, False) for p in ENGINES]
 
