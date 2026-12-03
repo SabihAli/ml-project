@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match test set</title>
+<style>
+  :root { --bg:#15171a; --panel:#1e2126; --line:#2e333a; --text:#e7e9ec; --muted:#9aa1ab; --accent:#4da3ff; --ok:#3fb950; --bad:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, sans-serif; display:flex; height:100vh; }
+  #main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #bar { display:flex; gap:12px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #wrap { flex:1; position:relative; overflow:hidden; }
+  canvas { position:absolute; left:0; top:0; cursor:crosshair; }
+  #side { width:340px; background:var(--panel); border-left:1px solid var(--line); padding:12px; overflow:auto; }
+  h3 { margin:14px 0 6px; font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  button, select, input { background:#2a2f36; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font:inherit; }
+  button:hover { border-color:var(--accent); }
+  .pill { padding:2px 8px; border-radius:10px; background:#2a2f36; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .muted { color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { padding:3px 4px; border-bottom:1px solid var(--line); }
+  tr.sel td { background:#24384f; }
+  kbd { background:#2a2f36; border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:12px; }
+  #help { display:none; position:fixed; inset:40px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:20px; overflow:auto; z-index:5; }
+  #help.show { display:block; }
+  .row { display:flex; gap:6px; align-items:center; margin:4px 0; flex-wrap:wrap; }
+  #toast { position:fixed; bottom:12px; left:12px; background:#2a2f36; padding:4px 10px; border-radius:6px; opacity:0; transition:opacity .3s; }
+</style>
+</head>
+<body>
+<div id="main">
+  <div id="bar">
+    <select id="clipSel" title="clip ([ and ])"></select>
+    <span id="frameInfo" class="pill"></span>
+    <span id="view" class="pill"></span>
+    <span id="calib" class="pill"></span>
+    <span id="done" class="pill"></span>
+    <span id="progress" class="muted"></span>
+    <span style="flex:1"></span>
+    <label class="muted">kit 0 (left in half 1) is
+      <select id="kit0"><option value="">?</option><option value="BAR">Barcelona</option><option value="MCI">Man City</option></select></label>
+    <button id="helpBtn">Keys (?)</button>
+  </div>
+  <div id="wrap"><canvas id="cv"></canvas></div>
+</div>
+<div id="side">
+  <h3>Selected</h3>
+  <div id="selBox" class="muted">Click a box.</div>
+  <h3>Objects in this frame</h3>
+  <table id="objs"></table>
+  <h3>Manual calibration</h3>
+  <div class="muted" style="font-size:12px">Only when the drawn pitch lines are wrong. Pick a landmark, click it in the image; 4+ then Fit.</div>
+  <div class="row"><select id="lmSel"></select><button id="lmMode">Place</button></div>
+  <div class="row"><button id="fitBtn">Fit</button><button id="lmClear">Clear</button><span id="fitInfo" class="muted"></span></div>
+  <div id="lmList" class="muted" style="font-size:12px"></div>
+</div>
+<div id="help">
+  <h2>Keys</h2>
+  <p><b>Per frame, decide two things first:</b> <kbd>w</kbd> view: <i>wide</i> (main broadcast camera, players on the pitch) or <i>other</i> (close-up, replay, other camera: nothing else to do) &middot;
+     <kbd>c</kbd> pitch lines: <i>good</i> (drawn lines lie on the real lines, within about a metre) or <i>bad</i>.</p>
+  <p><b>Every person and the ball</b> in a wide frame must have one correct box. Club = the kit the person wears.</p>
+  <table>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>previous / next frame</td><td><kbd>[</kbd> <kbd>]</kbd></td><td>previous / next clip</td></tr>
+    <tr><td><kbd>Tab</kbd></td><td>next object</td><td>click</td><td>select a box</td></tr>
+    <tr><td><kbd>p</kbd> <kbd>g</kbd> <kbd>r</kbd> <kbd>o</kbd> <kbd>b</kbd></td><td>role: player, goalkeeper, referee, other, ball</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>0</kbd></td><td>club: Barcelona, Man City, none</td></tr>
+    <tr><td><kbd>j</kbd></td><td>type jersey number (Enter), empty = not readable</td><td><kbd>i</kbd></td><td>type player id (Enter) when there is no readable number, e.g. <i>BAR-a</i></td></tr>
+    <tr><td><kbd>n</kbd> then drag</td><td>new box for a missed person</td><td><kbd>m</kbd> then click</td><td>place the ball</td></tr>
+    <tr><td><kbd>Delete</kbd></td><td>remove box (not a person / duplicate)</td><td>drag a corner</td><td>resize the selected box</td></tr>
+    <tr><td colspan=4><b>Labels carry forward:</b> fixing or accepting a box copies its labels to the later frames of the same pipeline track (dashed), up to the next box you confirmed there. If a dashed label sits on the wrong person, the track swapped: fix it there, and only the frames after are re-filled.</td></tr>
+    <tr><td><kbd>v</kbd></td><td>copy again from the last done frame (runs by itself on a new frame; same pipeline track first, then nearest on the pitch). Copied boxes are <b>dashed</b>: check them; <kbd>a</kbd> accepts one as is</td><td><kbd>x</kbd> reset this frame to the pipeline boxes (then copies again) &middot; <kbd>f</kbd> / <kbd>Enter</kbd></td><td>frame done, go to the next</td></tr>
+    <tr><td><kbd>h</kbd></td><td>hide / show boxes</td><td><kbd>l</kbd></td><td>hide / show pitch lines</td></tr>
+  </table>
+  <p>Know who it is but the number is hidden in this frame? Still type the number: it belongs to the player for the whole clip.</p>
+  <p><b>Player id</b> must stay the same for one person across the whole clip. When the number is known, the id is <i>club + number</i> automatically (BAR10).</p>
+  <p class="muted">Boxes come from the pipeline (club and role pre-filled, numbers left blank on purpose). Saved automatically to <code>labels/&lt;clip&gt;.json</code>.</p>
+  <button onclick="help.classList.remove('show')">Close</button>
+</div>
+<div id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), help = $("help");
+const COL = { BAR:"#4da3ff", MCI:"#ff9f43", referee:"#f5d90a", goalkeeper:"#3fb950", ball:"#ff4dd2", other:"#9aa1ab" };
+const ROLES = { p:"player", g:"goalkeeper", r:"referee", o:"other", b:"ball" };
+// GSR pitch: metres, origin at the centre spot, y = -34 on the far touchline
+const LM = {
+  "corner far left":[-52.5,-34], "corner far right":[52.5,-34], "corner near left":[-52.5,34], "corner near right":[52.5,34],
+  "halfway far":[0,-34], "halfway near":[0,34], "centre spot":[0,0], "centre circle far":[0,-9.15], "centre circle near":[0,9.15],
+  "centre circle left":[-9.15,0], "centre circle right":[9.15,0],
+  "L box far outer":[-52.5,-20.16], "L box far inner":[-36,-20.16], "L box near inner":[-36,20.16], "L box near outer":[-52.5,20.16],
+  "R box far outer":[52.5,-20.16], "R box far inner":[36,-20.16], "R box near inner":[36,20.16], "R box near outer":[52.5,20.16],
+  "L 6yd far outer":[-52.5,-9.16], "L 6yd far inner":[-47,-9.16], "L 6yd near inner":[-47,9.16], "L 6yd near outer":[-52.5,9.16],
+  "R 6yd far outer":[52.5,-9.16], "R 6yd far inner":[47,-9.16], "R 6yd near inner":[47,9.16], "R 6yd near outer":[52.5,9.16],
+  "L penalty spot":[-41.5,0], "R penalty spot":[41.5,0],
+};
+let fresh = false, T, clip = 0, fi = 0, L = {}, settings = {}, img = new Image(), scale = 1, sel = -1, mode = null, drag = null, showBoxes = true, showLines = true, saveT = null;
+
+const task = () => T.tasks[clip];
+const fr = () => task().frames[fi];
+const lab = () => L[task().clip];
+function toast(t) { const e = $("toast"); e.textContent = t; e.style.opacity = 1; clearTimeout(e._t); e._t = setTimeout(() => e.style.opacity = 0, 1200); }
+
+function clubOf(team, half) {
+  if (!team || !settings.kit0) return null;
+  const kit = Object.entries(T.kit_side_by_half[String(half)]).find(([k, s]) => s === team);
+  if (!kit) return null;
+  const other = settings.kit0 === "BAR" ? "MCI" : "BAR";
+  return kit[0] === "0" ? settings.kit0 : other;
+}
+function initFrame(j) {
+  const f = task().frames[j], l = lab();
+  if (!l.frames[f.image_id])
+    l.frames[f.image_id] = { view: f.pre.length ? "wide" : null, calib: null, done: false, H_manual: null, landmarks: [],
+      objects: f.pre.map(o => ({ box: o.box.slice(), role: o.role, club: o.role === "player" || o.role === "goalkeeper" ? clubOf(o.team, task().half) : null,
+                                 jersey: "", pid: "", src: "pipeline", pipeline_track: o.pipeline_track })) };
+  return l.frames[f.image_id];
+}
+function frameLabels() { return initFrame(fi); }
+// A box you edit or accept is confirmed. Its labels then flow FORWARD along its pipeline track as dashed copies, up to the
+// next frame where that track is confirmed; never backwards, so fixing a swap at frame k leaves the frames before k alone.
+function confirm(o) {
+  o.confirmed = true; delete o.copied;
+  if (!o.pipeline_track || o.role === "ball") return;
+  let n = 0;
+  for (let j = fi + 1; j < task().frames.length; j++) {
+    const q = initFrame(j).objects.find(x => x.pipeline_track === o.pipeline_track);
+    if (!q) continue;
+    if (q.confirmed) break;
+    Object.assign(q, { role: o.role, club: o.club, jersey: o.jersey, pid: o.pid, copied: true }); n++;
+  }
+  if (n) toast(`carried to ${n} later frame${n > 1 ? "s" : ""}`);
+}
+function H() { const fl = frameLabels(); return fl.H_manual || fr().H; }
+function inv3(m) {
+  const [a,b,c] = m[0], [d,e,f] = m[1], [g,h,i] = m[2];
+  const A = e*i-f*h, B = -(d*i-f*g), C = d*h-e*g, det = a*A + b*B + c*C;
+  return [[A/det, -(b*i-c*h)/det, (b*f-c*e)/det], [B/det, (a*i-c*g)/det, -(a*f-c*d)/det], [C/det, -(a*h-b*g)/det, (a*e-b*d)/det]];
+}
+function ap(M, x, y) { const w = M[2][0]*x + M[2][1]*y + M[2][2]; return [(M[0][0]*x + M[0][1]*y + M[0][2]) / w, (M[1][0]*x + M[1][1]*y + M[1][2]) / w, w]; }
+function pitchOf(o) { const h = H(); return h ? ap(h, o.box[0] + o.box[2] / 2, o.box[1] + o.box[3]) : null; }
+// ids are per club (per role for referees / others): "a" for a City player and "a" for a referee are different people
+function pidOf(o) { return o.pid ? `${o.club || o.role}-${o.pid}` : (o.club && o.jersey ? o.club + o.jersey : ""); }
+
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => fetch("/labels/" + task().clip, { method:"POST", body: JSON.stringify(lab()) }).then(r => r.ok || toast("save failed")), 300);
+}
+function saveSettings() { fetch("/labels/_settings", { method:"POST", body: JSON.stringify(settings) }); }
+
+async function loadClip(i) {
+  clip = (i + T.tasks.length) % T.tasks.length;
+  const c = task().clip;
+  if (!L[c]) { const r = await (await fetch("/labels/" + c)).json(); L[c] = r.frames ? r : { clip: c, half: task().half, frames: {} };
+    for (const f of Object.values(L[c].frames)) { if (f.done) { f.opened = true; f.objects.forEach(o => { if (!o.copied) o.confirmed = true; }); } } }
+  $("clipSel").value = clip;
+  await loadFrame(0);
+}
+function loadFrame(i) {
+  fi = Math.max(0, Math.min(task().frames.length - 1, i)); sel = -1; mode = null;
+  const fl = frameLabels(); fresh = !fl.opened; fl.opened = true;
+  return new Promise(res => { img.onload = () => { fit(); if (fresh) { fresh = false; copyPrev(true); } res(); }; img.src = `/img/${task().clip}/${fr().file}`; });
+}
+function fit() {
+  const w = $("wrap"); scale = Math.min(w.clientWidth / 1920, w.clientHeight / 1080);
+  cv.width = 1920 * scale; cv.height = 1080 * scale; draw();
+}
+
+function pitchLines() {
+  const P = [], seg = (a, b) => P.push([a, b]);
+  const rect = (x0, y0, x1, y1) => { seg([x0,y0],[x1,y0]); seg([x1,y0],[x1,y1]); seg([x1,y1],[x0,y1]); seg([x0,y1],[x0,y0]); };
+  rect(-52.5,-34,52.5,34); seg([0,-34],[0,34]);
+  rect(-52.5,-20.16,-36,20.16); rect(36,-20.16,52.5,20.16); rect(-52.5,-9.16,-47,9.16); rect(47,-9.16,52.5,9.16);
+  const circ = []; for (let k = 0; k <= 48; k++) circ.push([9.15*Math.cos(k*Math.PI/24), 9.15*Math.sin(k*Math.PI/24)]);
+  return { P, circ };
+}
+const PL = pitchLines();
+function drawLines() {
+  const h = H(); if (!h || !showLines) return;
+  const Pi = inv3(h);
+  ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1.5;
+  const poly = pts => {
+    ctx.beginPath(); let pen = false;
+    for (const [x, y] of pts) {
+      const [u, v, w] = ap(Pi, x, y);
+      if (w <= 0 || Math.abs(u) > 2e4 || Math.abs(v) > 2e4) { pen = false; continue; }
+      pen ? ctx.lineTo(u*scale, v*scale) : ctx.moveTo(u*scale, v*scale); pen = true;
+    }
+    ctx.stroke();
+  };
+  for (const [a, b] of PL.P) { const pts = []; for (let k = 0; k <= 20; k++) pts.push([a[0] + (b[0]-a[0])*k/20, a[1] + (b[1]-a[1])*k/20]); poly(pts); }
+  poly(PL.circ);
+}
+function colour(o) { return o.role === "player" ? (COL[o.club] || "#ddd") : (o.role === "goalkeeper" && o.club ? COL.goalkeeper : COL[o.role] || "#ddd"); }
+function draw() {
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  const fl = frameLabels();
+  drawLines();
+  if (showBoxes) fl.objects.forEach((o, k) => {
+    const [x, y, w, h] = o.box.map(v => v * scale);
+    ctx.strokeStyle = colour(o); ctx.lineWidth = k === sel ? 3.5 : 1.8;
+    if (k === sel) { ctx.shadowColor = "#fff"; ctx.shadowBlur = 6; }
+    if (o.copied) ctx.setLineDash([6, 4]);
+    ctx.strokeRect(x, y, w, h); ctx.shadowBlur = 0; ctx.setLineDash([]);
+    const t = o.role === "ball" ? "ball" : `${o.club || "-"} ${o.role[0]} ${pidOf(o) || "?"}`;
+    ctx.font = "12px system-ui"; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(x, y - 15, ctx.measureText(t).width + 6, 14);
+    ctx.fillStyle = colour(o); ctx.fillText(t, x + 3, y - 4);
+  });
+  fl.landmarks.forEach(m => { ctx.fillStyle = "#ff4d4d"; ctx.beginPath(); ctx.arc(m.image[0]*scale, m.image[1]*scale, 4, 0, 7); ctx.fill();
+                              ctx.fillText(m.name, m.image[0]*scale + 6, m.image[1]*scale - 4); });
+  if (drag && drag.kind === "new") { ctx.strokeStyle = "#fff"; ctx.setLineDash([4,3]); ctx.strokeRect(drag.x0*scale, drag.y0*scale, (drag.x1-drag.x0)*scale, (drag.y1-drag.y0)*scale); ctx.setLineDash([]); }
+  side();
+}
+function side() {
+  const fl = frameLabels(), f = fr();
+  $("frameInfo").textContent = `${task().clip} · frame ${fi + 1}/${task().frames.length} · video ${f.video_frame}${f.pipeline_labelled ? "" : " · pipeline: unlabelled"}`;
+  $("view").innerHTML = "view: " + (fl.view ? `<b>${fl.view}</b>` : '<span class="bad">? (w)</span>');
+  $("calib").innerHTML = "lines: " + (fl.calib ? `<b class="${fl.calib === "good" ? "ok" : "bad"}">${fl.calib}</b>` : H() ? '<span class="bad">? (c)</span>' : '<span class="muted">none</span>') + (fl.H_manual ? " (manual)" : "");
+  $("done").innerHTML = fl.done ? '<b class="ok">done</b>' : '<span class="muted">not done</span>';
+  let d = 0, n = 0; for (const t of T.tasks) for (const g of t.frames) { n++; if (L[t.clip]?.frames[g.image_id]?.done) d++; }
+  const dc = task().frames.filter(g => lab().frames[g.image_id]?.done).length;
+  $("progress").textContent = `clip ${dc}/${task().frames.length} · all ${d}/${n}`;
+  const o = fl.objects[sel];
+  $("selBox").innerHTML = o ? `<div class="row">role <b>${o.role}</b> · club <b>${o.club || "-"}</b></div>
+     <div class="row">jersey <input id="jIn" size="4" value="${o.jersey}"> id <input id="pIn" size="8" value="${o.pid}" placeholder="${pidOf(o)}"></div>
+     <div class="muted" style="font-size:12px">${o.src}${o.pipeline_track ? " track " + o.pipeline_track : ""}</div>` : '<span class="muted">Click a box.</span>';
+  if (o) {
+    $("jIn").onkeydown = e => { if (e.key === "Enter") { o.jersey = e.target.value.replace(/\D/g, ""); confirm(o); e.target.blur(); save(); draw(); } e.stopPropagation(); };
+    $("pIn").onkeydown = e => { if (e.key === "Enter") { o.pid = e.target.value.trim(); confirm(o); e.target.blur(); save(); draw(); } e.stopPropagation(); };
+  }
+  $("objs").innerHTML = fl.objects.map((o, k) => `<tr class="${k === sel ? "sel" : ""}" data-k="${k}"><td style="color:${colour(o)}">■</td><td>${o.role}</td><td>${o.club || ""}</td><td>${pidOf(o)}</td></tr>`).join("");
+  [...$("objs").rows].forEach(r => r.onclick = () => { sel = +r.dataset.k; draw(); });
+  $("lmList").textContent = fl.landmarks.map(m => m.name).join(", ");
+}
+
+function at(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; }
+cv.onmousedown = e => {
+  const [x, y] = at(e), fl = frameLabels();
+  if (mode === "new") { drag = { kind:"new", x0:x, y0:y, x1:x, y1:y }; return; }
+  if (mode === "ball") { fl.objects.push({ box:[x-7, y-7, 14, 14], role:"ball", club:null, jersey:"", pid:"", src:"manual" }); sel = fl.objects.length - 1; mode = null; save(); draw(); return; }
+  if (mode === "lm") { const n = $("lmSel").value; fl.landmarks = fl.landmarks.filter(m => m.name !== n); fl.landmarks.push({ name:n, image:[x, y], pitch:LM[n] });
+                       const opts = $("lmSel").options; $("lmSel").selectedIndex = (opts.selectedIndex + 1) % opts.length; save(); draw(); return; }
+  const o = fl.objects[sel];
+  if (o) { const [bx, by, bw, bh] = o.box, c = [[bx,by],[bx+bw,by],[bx,by+bh],[bx+bw,by+bh]];
+           const k = c.findIndex(([u, v]) => Math.hypot(u - x, v - y) < 10 / scale);
+           if (k >= 0) { drag = { kind:"corner", k }; return; } }
+  let best = -1, area = 1e12;
+  fl.objects.forEach((o, k) => { const [bx, by, bw, bh] = o.box, pad = o.role === "ball" ? 8 : 0;
+    if (x >= bx - pad && x <= bx + bw + pad && y >= by - pad && y <= by + bh + pad && bw * bh < area) { best = k; area = bw * bh; } });
+  sel = best; draw();
+};
+cv.onmousemove = e => {
+  if (!drag) return; const [x, y] = at(e);
+  if (drag.kind === "new") { drag.x1 = x; drag.y1 = y; }
+  else { const o = frameLabels().objects[sel]; let [l, t, r, b] = [o.box[0], o.box[1], o.box[0] + o.box[2], o.box[1] + o.box[3]];
+         if (drag.k % 2) r = x; else l = x; if (drag.k > 1) b = y; else t = y;
+         o.box = [Math.min(l, r), Math.min(t, b), Math.abs(r - l), Math.abs(b - t)]; delete o.copied; o.src = o.src === "pipeline" ? "pipeline, resized" : o.src; }
+  draw();
+};
+cv.onmouseup = () => {
+  if (drag && drag.kind === "new") { const { x0, y0, x1, y1 } = drag; if (Math.abs(x1 - x0) > 4 && Math.abs(y1 - y0) > 8) {
+      const fl = frameLabels(); fl.objects.push({ box:[Math.min(x0,x1), Math.min(y0,y1), Math.abs(x1-x0), Math.abs(y1-y0)], role:"player", club:null, jersey:"", pid:"", src:"manual" });
+      sel = fl.objects.length - 1; } mode = null; }
+  if (drag) save(); drag = null; draw();
+};
+
+// Copy labels from the previous done frame. 1) same pipeline track id (the tracker already linked them); 2) the rest by
+// pitch distance (<= 4 m; image distance <= 80 px without calibration), closest pairs first, clubs must not disagree.
+// Only empty fields are filled; copied boxes are drawn dashed until you touch them.
+function copyPrev(quiet) {
+  let pf = fi - 1; while (pf >= 0 && !lab().frames[task().frames[pf].image_id]?.done) pf--;
+  if (pf < 0) return quiet || toast("no earlier done frame");
+  const prev = lab().frames[task().frames[pf].image_id];
+  const fl = frameLabels(), hp = prev.H_manual || task().frames[pf].H, hc = H();
+  const pp = (Hm, o) => Hm ? ap(Hm, o.box[0] + o.box[2] / 2, o.box[1] + o.box[3]) : null;
+  const known = q => q.role !== "ball" && (q.club || q.jersey || q.pid || q.role !== "player");
+  const usedQ = new Set(), usedO = new Set(), pairs = [];
+  fl.objects.forEach((o, i) => {
+    if (o.role === "ball" || !o.pipeline_track) return;
+    const k = prev.objects.findIndex((q, j) => !usedQ.has(j) && q.pipeline_track === o.pipeline_track && known(q));
+    if (k >= 0) { pairs.push([i, k]); usedQ.add(k); usedO.add(i); }
+  });
+  const cand = [];
+  fl.objects.forEach((o, i) => { if (usedO.has(i) || o.role === "ball") return;
+    prev.objects.forEach((q, j) => { if (usedQ.has(j) || !known(q)) return;
+      if (o.club && q.club && o.club !== q.club) return;
+      const a = pp(hc, o), b = pp(hp, q);
+      const d = a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) / 4
+                       : Math.hypot(o.box[0] + o.box[2] / 2 - q.box[0] - q.box[2] / 2, o.box[1] + o.box[3] - q.box[1] - q.box[3]) / 80;
+      if (d <= 1) cand.push([d, i, j]); }); });
+  cand.sort((x, y) => x[0] - y[0]);
+  for (const [, i, j] of cand) if (!usedO.has(i) && !usedQ.has(j)) { pairs.push([i, j]); usedO.add(i); usedQ.add(j); }
+  let n = 0;
+  for (const [i, j] of pairs) {
+    const o = fl.objects[i], q = prev.objects[j];
+    if (o.jersey || o.pid || o.copied || o.confirmed) continue;   // carried along its track, or labelled by hand
+    o.role = q.role; o.club = q.club; o.jersey = q.jersey; o.pid = q.pid; o.copied = true; n++;
+  }
+  if (!quiet || n) toast(`copied ${n} from frame ${pf + 1}`);
+  save(); draw();
+}
+
+document.onkeydown = async e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  const fl = frameLabels(), o = fl.objects[sel], k = e.key;
+  if (k === "?") return help.classList.toggle("show");
+  if (k === "ArrowRight") return loadFrame(fi + 1);
+  if (k === "ArrowLeft") return loadFrame(fi - 1);
+  if (k === "]") return loadClip(clip + 1);
+  if (k === "[") return loadClip(clip - 1);
+  if (k === "Tab") { e.preventDefault(); sel = fl.objects.length ? (sel + (e.shiftKey ? -1 : 1) + fl.objects.length) % fl.objects.length : -1; return draw(); }
+  if (k === "w") fl.view = fl.view === "wide" ? "other" : "wide";
+  else if (k === "c") fl.calib = fl.calib === "good" ? "bad" : "good";
+  else if (k === "f" || k === "Enter") { fl.done = true; save(); return fi < task().frames.length - 1 ? loadFrame(fi + 1) : toast("last frame of the clip"); }
+  else if (k === "n") { mode = "new"; return toast("drag a box"); }
+  else if (k === "m") { mode = "ball"; return toast("click the ball"); }
+  else if (k === "h") showBoxes = !showBoxes;
+  else if (k === "l") showLines = !showLines;
+  else if (k === "v") return copyPrev();
+  else if (k === "x") { delete lab().frames[fr().image_id]; save(); toast("frame reset"); return loadFrame(fi); }
+  else if (k === "Escape") { mode = null; sel = -1; }
+  else if (!o) return;
+  else if (k === "a") confirm(o);
+  else if (ROLES[k]) { o.role = ROLES[k]; if (o.role === "referee" || o.role === "ball" || o.role === "other") o.club = null; confirm(o); }
+  else if ("120".includes(k)) { o.club = { 1:"BAR", 2:"MCI", 0:null }[k]; confirm(o); }
+  else if (k === "j") { e.preventDefault(); return $("jIn").focus(); }
+  else if (k === "i") { e.preventDefault(); return $("pIn").focus(); }
+  else if (k === "Delete" || k === "Backspace") { fl.objects.splice(sel, 1); sel = -1; }
+  else return;
+  save(); draw();
+};
+
+$("lmMode").onclick = () => { mode = "lm"; toast("click " + $("lmSel").value); };
+$("lmClear").onclick = () => { const fl = frameLabels(); fl.landmarks = []; fl.H_manual = null; $("fitInfo").textContent = ""; save(); draw(); };
+$("fitBtn").onclick = async () => {
+  const fl = frameLabels();
+  const r = await (await fetch("/fit", { method:"POST", body: JSON.stringify({ image: fl.landmarks.map(m => m.image), pitch: fl.landmarks.map(m => m.pitch) }) })).json();
+  if (!r.H) return toast("need 4+ landmarks");
+  fl.H_manual = r.H; fl.calib = null; $("fitInfo").textContent = r.max_px != null ? `max error ${r.max_px.toFixed(1)} px` : ""; save(); draw();
+};
+$("helpBtn").onclick = () => help.classList.toggle("show");
+$("kit0").onchange = e => { settings.kit0 = e.target.value; saveSettings(); toast("saved; applies to frames not opened yet"); };
+$("clipSel").onchange = e => loadClip(+e.target.value);
+window.onresize = fit;
+
+(async () => {
+  T = await (await fetch("/tasks")).json();
+  settings = await (await fetch("/labels/_settings")).json();
+  $("kit0").value = settings.kit0 || "";
+  $("clipSel").innerHTML = T.tasks.map((t, i) => `<option value="${i}">${t.clip} (half ${t.half})</option>`).join("");
+  $("lmSel").innerHTML = Object.keys(LM).map(n => `<option>${n}</option>`).join("");
+  await loadClip(0);
+  if (!settings.kit0) { help.classList.add("show"); toast("set 'kit 0 is' at the top first"); }
+})();
+</script>
+</body>
+</html>
