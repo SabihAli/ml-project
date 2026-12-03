@@ -141,7 +141,17 @@ The inline comments explain each tunable and where its value came from.
 | | `PERF_LOG.md` | dated performance and accuracy measurements |
 | `docs/guides/` | `PATH_B_EVAL_GUIDE.md` | scoring the Path B pipeline end to end with GS-HOTA, jersey counted (local GPU) |
 | | `BALL_TEMPORAL_GUIDE.md`, `BALL_TEMPORAL_KAGGLE_GUIDE.md` | the ball specialist work, local GPU and Kaggle |
+| | `BEST_PIPELINE.md` | the best batch result (79.77% test) and the best live-capable configuration |
+| `docs/plans/` | `PIPELINE_IMPROVEMENT_PLAN_1.md` | detection and ball improvement (teachers, students, live decode) |
+| | `DOWNSTREAM_IMPROVEMENT_PLAN.md` | roles, teams, jerseys, tracking (steps 1-6) |
+| | `CALIBRATION_IMPROVEMENT_PLAN.md` | calibration diagnosis and offline improvement |
+| | `FULL_MATCH_PLAN.md` | full-match quality: test set, role and jersey labellers, retraining the crop model |
+| | `BALL_IMPROVEMENT_PLAN.md` | earlier ball work |
 | `docs/results/` | `PATH_B_EVAL_T4_2026-10-05.md` | Path B end to end on a Kaggle T4 |
+| | `PIPELINE_IMPROVEMENT_1_PHASE*.md` | detection, ball teacher / students, live decode, latency |
+| | `DOWNSTREAM_CROP_MODEL.md` | crop model, tracker, track-id ceiling, pitch-metre tracking |
+| | `CALIBRATION_IMPROVEMENT.md` | calibration work, sn-trackeval numbers, clean codabench submission |
+| | `ROLE_AUTOLABEL.md`, `JERSEY_OCR_LABELLER.md` | role and jersey labellers for unlabelled footage, checked on GSR |
 
 Conventions: each plan has a status line and a build-status section, kept current as work lands.
 Measurements go into `PERF_LOG.md` as dated entries. Where a doc and the code disagree, the code

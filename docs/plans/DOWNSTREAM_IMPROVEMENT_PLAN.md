@@ -250,7 +250,7 @@ reproduces step 4's numbers exactly. Reports: `data/outputs/downstream/tracker/r
 |---|---|
 | 6.1 perfect-id ceiling, swaps vs breaks (`tracker/id_ceiling.py`) | done: ceiling 84.34 (+7.74) on test; swaps are the larger part |
 | 6.2 cut swapped tracks (jersey change, position jump, crossings), then re-merge | not started; on top of the 6.3 tracker |
-| 6.3 OC-SORT, optical-flow compensation, pitch metres (`tracker/oc_replay.py`) | done: pitch metres, 3-frame memory 79.7-79.8 test; OC-SORT itself ~0. Adoption needs the user: strict select pick is another tracker (77.30) |
+| 6.3 OC-SORT, optical-flow compensation, pitch metres (`tracker/oc_replay.py`) | done: pitch metres, 3-frame memory 79.77 test; OC-SORT itself ~0. **Adopted for the batch chain (user, 2026-11-29)** in `submission/run_submission.py`; the strict select pick (OC-SORT, 77.30) was not taken. Tried in `mock_data/compile_match.py` and reverted (fragments tracks while the jersey merge is off) |
 | 6.4 player re-id embedding / BoT-SORT / Deep OC-SORT | not started |
 
-Numbers: `docs/results/DOWNSTREAM_CROP_MODEL.md`, step 6.1.
+Numbers: `docs/results/DOWNSTREAM_CROP_MODEL.md`, steps 6.1 and 6.3. Full-match work continues in `docs/plans/FULL_MATCH_PLAN.md`.

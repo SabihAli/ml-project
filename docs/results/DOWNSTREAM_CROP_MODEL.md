@@ -139,3 +139,7 @@ one's edge); best of each family plus controls run once on test.
 - Short memory plus the merge beats long memory: the tracker breaks instead of guessing, and the merge (role, team, jersey, reach) rejoins.
 - Optical-flow compensation helps (memory 30: +0.97 select against byte, +0.61 test at match 0.8), so step 5's "compensation hurts" was the calibrator's jumpy H.
 - Pitch metres uses the homography smoothed +-25 frames: batch only. A past-only version is not measured.
+- **Adopted 2026-11-29 (user): ByteTrack in pitch metres, memory 3** (`oc_replay.ADOPTED`), in `submission/run_submission.py`'s write
+  step (calibration now runs before tracking). End to end on SNGS-027's saved inference: 69.31 vs the old saved output's 60.01 (people
+  only; the old output also predates the calibration fix). Not used in `mock_data/compile_match.py`: on Barcelona-Man City it took ids
+  27,338 -> 72,025 and boxes in 250+ frame tracks 54% -> 27%, because the merge is off there (jerseys untrusted).

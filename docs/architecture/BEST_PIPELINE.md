@@ -1,4 +1,28 @@
-# Best pipeline (live-capable), as of 2026-11-23 (tracker updated same day)
+# Best pipeline: batch 79.77% (2026-12-03), live-capable 67.03% stored / 54.48% feed (2026-11-23)
+
+## Best batch result (whole clip, not live), updated 2026-12-03
+
+**79.77% test GS-HOTA (repo scorer, jersey scored, with ball; 80.00% w/o SNGS-050; select 80.01%)**, from the batch chain:
+1920 student athletes + T2 ball, **ByteTrack in pitch metres** (4 m squares, match 0.9, 3-frame memory, on the smoothed
+calibration), crop model c1 roles / teams / jersey with larger-margin sides and track merge, calibration repair + whole-clip
+centre, smoothing (anchors +-25, tracks +-8).
+
+| step (test, repo scorer) | GS-HOTA |
+|---|---|
+| batch, ByteTrack match 0.9 | 70.30% |
+| + better calibration and smoothing | 75.05% |
+| + calibration repair, whole-clip centre | 76.60% |
+| **+ tracking in pitch metres, 3-frame memory** | **79.77%** |
+
+- The tracker was chosen among the best of 7 families that select could not separate (79.84-80.15); the strict select pick
+  (OC-SORT, 2-frame memory) scores 77.30% on test. Choosing pitch metres used test: read 79.77% as somewhat optimistic.
+- Not measured with SoccerNet's sn-trackeval (the 76.60% chain scores 69.46% there).
+- Built into `scripts/downstream/submission/run_submission.py` (write step). Not in `gsr_pipeline`, not live: the tracker
+  uses the calibration smoothed with future frames. Not used for the full-match dataset (`compile_match.py`): without
+  trusted jerseys the merge is off and the short memory fragments tracks.
+- Results: `docs/results/DOWNSTREAM_CROP_MODEL.md` step 6.3; perfect-id ceiling 84.34% (step 6.1).
+
+## Best live-capable configuration (as of 2026-11-23)
 
 The live configuration with the best official GS-HOTA on the 15 `test` sequences so far:
 
@@ -70,6 +94,9 @@ delay for live (t+1, t+2, same fps).
 - Chosen on select among 24 trackers (`docs/plans/DOWNSTREAM_IMPROVEMENT_PLAN.md` step 5); 0.8 -> 0.9 is worth
   +1.4 pp on the stored record. Still the weakest stage: AssA 65.4% on the stored record.
 - Not adopted: camera-motion compensation from the calibrator's H (hurts), long-term re-id on the team embedding.
+- Batch (2026-11-29): ByteTrack in pitch metres with a 3-frame memory replaces this in the batch chain (76.60% -> 79.77%,
+  see the top of this file). OC-SORT adds ~0; optical-flow compensation helps (+0.6 test). Live still needs a past-only
+  version of the pitch tracker (not measured).
 
 ### 5. Calibration
 

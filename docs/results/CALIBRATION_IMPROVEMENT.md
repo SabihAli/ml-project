@@ -129,7 +129,8 @@ with the valid clips in the training pool, so they are not match-disjoint and ar
 
 Clean retraining without the 49 clips: detector student from `runs/yolo26s_athlete_ball` (trained on GSR train) on GSR
 labels, 22,500 images / 90 clips, no pseudo-labels (their teachers trained on the 49 clips); crop model `--exclude_gsrtest`, 220,569
-crops / 90 clips. `scripts/downstream/submission/run_submission.py` generates the zip; with the old weights it reproduces the
+crops / 90 clips. `scripts/downstream/submission/run_submission.py` generates the zip (its write step tracks in pitch metres since
+2026-11-29, `DOWNSTREAM_CROP_MODEL.md` step 6.3; the fidelity check below predates that); with the old weights it reproduces the
 saved boxes on SNGS-027 exactly (60.92 vs 60.93). About 119 s per clip.
 
 | step | status |

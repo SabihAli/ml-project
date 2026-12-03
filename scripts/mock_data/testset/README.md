@@ -8,7 +8,12 @@ pipeline can be scored on that match.
 2. `annotate.py --root data/mock_testset`, then open http://127.0.0.1:8765. Press `?` for the keys. Set "kit 0 is" once at the top.
    Per frame: `w` wide / other view; `c` pitch lines good / bad (or click 4+ landmarks and Fit); fix every box: role, club, number
    or player id; `n` + drag for a missed person, `m` + click for the ball; `f` when done. Saved after every change to
-   `data/mock_testset/labels/<clip>.json`.
+   `data/mock_testset/labels/<clip>.json`; stopping the server or closing the page loses nothing.
+   - Labels carry forward: editing or accepting (`a`) a box confirms it and copies its labels to the later frames of the same
+     pipeline track (dashed), up to the next box confirmed there; never backwards, so fixing a swap at a frame re-fills only
+     the frames after it. A new frame also copies from the last done frame (same track first, then nearest on the pitch).
+   - `x` resets a frame to the pipeline boxes. A known player whose number is hidden in a frame still gets the number.
+   - Player ids are per club (per role for referees): `a` for a City player and `a` for a referee are different people.
 3. `score.py --root data/mock_testset --pred data/mock_dataset [other compiled datasets]`: coverage (wide frames the pipeline
    dropped), person and ball recall / precision, role / team / jersey accuracy, GS-HOTA on frames with good pitch lines.
 
