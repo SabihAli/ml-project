@@ -584,3 +584,143 @@ with the same figures as the pre-fix run.
 scope is built, gated, tested and reviewed. The Phase 1b items above (a CUDA host) remain
 open and are unaffected by this review — findings 5 and 6 touch that code but could only be
 reviewed, not run, here.
+
+## 2026-11-21 -- Phase 3c students (docs/results/PIPELINE_IMPROVEMENT_1_PHASE3C.md)
+
+| test | ball R / P | athletes F1 |
+|---|---|---|
+| live detector | 56.19% / 86.68% | 95.35% |
+| detector student (5 ch, teacher labels) | 68.23% / 91.12% | 96.74% |
+| main + c5c (gate 3) | 69.47% / 86.51% | |
+| main + c5c student (gate 3) | 71.64% / 86.60% | |
+| detector student, teacher cutoff 0.3 | 66.66% / 94.68% | 96.82% |
+| main + c5c student, cutoff 0.3 (gate 3) | 70.81% / 86.67% | |
+| main + T2 on 640 crops, untrained (gate 3) | 69.42% / 86.70% | |
+
+## 2026-11-21 -- Phase 3d step 1: live decode ceiling (docs/results/PIPELINE_IMPROVEMENT_1_PHASE3D.md)
+
+CPU, Phase 3b's cached teacher candidates. test ball R / P: whole-clip decode 89.44% / 93.51%; live window
+(25 past + 2 ahead) 88.68% / 93.26%; past only 86.65% / 94.07%; 10 ahead 89.37% / 93.36%. Ball within the
+top 5 candidates: 93.7%; top 1: 87.5%.
+
+## 2026-11-22 -- Phase 3d steps 1b-2 (docs/results/PIPELINE_IMPROVEMENT_1_PHASE3D.md)
+
+`rtx-3090`. Live decode knob tuning: no gain (test 88.68%); live decode lag-tolerant 92.26% (whole clip 92.94%).
+Detector student t-1, t+1 at 1280: ball 69.88% / 94.00%, top-5 candidates 79.4% (T2 at 1920: 93.3%), through the
+live decode 71.14% / 94.10%. At 1920 (2 epochs): ball 70.86% / 94.40%, top-5 83.8%, live decode 67.92% /
+94.97%. Live detector through the live decode: 62.94% / 85.99%. TRT FP16 network latency: 5-ch 1280 3.35 ms median / 3.42 p95; 5-ch 1920 3.45 /
+5.75-6.31 ms.
+
+## 2026-11-22 -- Phase 3d: end-to-end GS-HOTA, T2 live ball + 1920 student (docs/results/PIPELINE_IMPROVEMENT_1_PHASE3D.md)
+
+Tag: `rtx-3090`. Accuracy only. 15 `test` seqs, jersey off, batch role vote, calibration K 5 inline.
+GS-HOTA with ball: today 50.39%; live detector + T2 ball 50.74%; 1920 student + T2 ball **54.16%** (DetA 57.13%,
+AssA 53.64%). Without SNGS-050: 52.90% -> 56.58%.
+
+## 2026-11-22 -- Phase 3d: identity loss in GS-HOTA (docs/results/PIPELINE_IMPROVEMENT_1_PHASE3D.md)
+
+Tag: `rtx-3090`, accuracy only. 1920 student + T2 ball, 15 test seqs. Perfect role + team per track: 54.16% ->
+65.05% (jersey ignored). Jersey scored (official): 25.03%; perfect jersey 65.41%. Detection improvement closed
+tentatively (user).
+
+
+## 2026-11-22 — Crop model c1 (OSNet x1.0, 256x128) end to end, official GS-HOTA
+
+Tag: `rtx-3090`, accuracy only. Variant C detections/tracks; settings chosen on select, frozen for test.
+Crop roles + teams + jersey: test 60.60%. + larger-margin side naming + track merge on role/team/jersey (batch):
+select 71.93%, **test 69.45%** (w/o SNGS-050 69.71%; DetA 69.00%, AssA 70.08%). Today 31.58%, step-2 colour +
+EasyOCR 32.15%. Report: data/outputs/downstream/crop_model/e2e/c1_osnet_256_best/report.md. Not wired into the pipeline.
+
+## 2026-11-22 — Crop model c2 (OSNet x1.0, 384x192) end to end
+
+Tag: `rtx-3090`, accuracy only. Best setting (larger-margin sides + track merge): select 72.15%, test 69.26% (w/o SNGS-050
+69.51%); c1 at 256x128: 71.93% / 69.45%. Tie; the larger input buys nothing end to end.
+
+## 2026-11-23 — Crop model c1, online (causal) side naming + track merge
+
+Tag: `rtx-3090`, accuracy only. Test, official: live feed 53.71%; stored record after corrections 65.60% (online
+merge) / 63.84% (no merge); batch 69.45%. Report: data/outputs/downstream/crop_model/e2e/c1_osnet_256_best/online_report.md.
+
+## 2026-11-23 — Downstream work closed; best live pipeline documented
+
+Best live-capable configuration (offline replay, not built into gsr_pipeline): official test GS-HOTA 65.60% stored
+record, 53.71% emitted feed; batch 69.45%; today 31.58%. docs/architecture/BEST_PIPELINE.md,
+docs/results/DOWNSTREAM_CROP_MODEL.md. Next: tracker (downstream plan step 5).
+
+## 2026-11-23 — Tracker replay (downstream step 5)
+
+Tag: `rtx-3090`, accuracy only. 24 trackers on variant C's saved raw detections, c1 downstream, chosen on select.
+ByteTrack match_thresh 0.8 -> 0.9 wins all outputs. Test, official: online stored 65.60% -> 67.03%, live feed
+53.71% -> 54.48%, batch 69.45% -> 70.30%. Camera-motion compensation from calibrator H hurts (-4 to -7 pp).
+Reports: data/outputs/downstream/tracker/report_round{1,2}.md. Config not changed (needs sign-off).
+
+## 2026-11-23 — Calibration replay (calibration plan steps 0-5)
+
+Tag: CPU only, accuracy only. Sub-pixel keypoints + offset, point + line refinement, shared camera centre, anchor
+smoothing (+ tracks +-8 for stored / batch). Chosen on select, frozen. Test, official: batch 70.30% -> 75.05% (w/o 050
+70.65 -> 74.91), online stored 67.03% -> 71.49% (67.35 -> 71.31), live feed 54.48% -> 56.99% (54.52 -> 56.61). Anchor
+fit 11 ms median, 37 ms worst p95 (Python, CPU). Not wired in. docs/results/CALIBRATION_IMPROVEMENT.md.
+
+## 2026-11-23 — Live budget set to 24 fps (41.7 ms); calibration CPU check
+
+Tag: CPU only. Anchor smoothing 0.17 / 0.32 ms p50 / p95 per frame; camera fit 7.5 / 12.5 ms per anchor (every 5th frame,
+worker); camera-centre refit 115 / 160 ms (worker, early in a clip). Live feed with anchors 3 frames late: test 56.77%
+(0 late: 56.99%, today 54.48%). The full adopted stack is not yet profiled on the GPU.
+
+## 2026-11-23 — SoccerNet's scorer (sn-trackeval) on our 15 test clips
+
+Tag: CPU only. Batch, same predictions: 70.30 -> 64.03 (before calibration work), 75.05 -> 68.27 (after). Earlier
+"official" numbers are the repo scorer. GSR test clips are training data for student, T2 and c1: no valid benchmark
+score on them. docs/results/CALIBRATION_IMPROVEMENT.md section 6.
+
+## 2026-11-24 — Blank-jersey rule, clean submission prep
+
+Tag: CPU scoring, `rtx-3090` smoke tests. Blank-jersey rule: select 75.98 -> 77.30, test 68.27 -> 67.56 (sn-trackeval), not
+adopted. Submission inference 119 s per 750-frame clip. Detector training at 1920 batch 6 does not fit beside a 7.6 GB process.
+
+## 2026-11-24: full-match inference (Barcelona 4-0 Man City 2016), mock dataset
+
+`scripts/mock_data/infer_match.py` + `compile_match.py` -> `data/mock_dataset` (predictions, no ground truth, so no accuracy number).
+145,958 frames, 80,856 labelled (55%). Failures of the 75.05 pipeline on this unseen match: crop-model roles wrong (repaired per match),
+70.7% of jersey boxes repeat a team-mate's number (blanked), 23% of keyframes with >= 8 athletes implied a camera centre > 15 m off
+(21.5% physically impossible: `calib_replay.build` skips `fit_cam` when `decompose` fails). compile_match fixes the centre for the whole
+match, fits rotation + zoom only and rejects keyframes that disagree with the keypoints: labelled 70,633 -> 80,856 frames, off-pitch
+objects dropped 47,647 -> 1,071, objects outside the pitch 1.66% -> 0.25%. Not tried on the GSR clips.
+
+## 2026-11-24: calibration repair + whole-clip centre, batch test 75.05 -> 76.60 (repo scorer)
+
+Offline replay, CPU. select 78.36 -> 78.35; test w/o SNGS-050 74.91 -> 76.37. Live 56.99 -> 57.28. `docs/results/CALIBRATION_IMPROVEMENT.md` §9.
+
+## 2026-11-25: track-id ceiling of the 76.60 batch pipeline
+
+CPU, offline, repo scorer. Perfect ids before the votes: test 76.60 -> 84.34, select 78.35 -> 84.71. Swaps fixed only: 80.35 / 80.63;
+breaks fixed only: 78.32 / 81.03. `docs/results/DOWNSTREAM_CROP_MODEL.md` step 6.1.
+
+## 2026-11-25: OC-SORT / compensation / pitch-metre tracking, batch replay
+
+CPU, offline, repo scorer. Test: today 76.60; OC-SORT 77.30; + optical-flow compensation 77.51 (ByteTrack 77.54); ByteTrack in pitch metres 79.77 (select
+80.01, strict select pick is OC-SORT 80.15). Not adopted yet. `docs/results/DOWNSTREAM_CROP_MODEL.md` step 6.3.
+
+## 2026-11-29: pitch-metre tracking adopted for the batch pipeline; not for the full match
+
+`run_submission.py` write: calibration first, then ByteTrack in pitch metres (4 m, match 0.9, memory 3); SNGS-027 end to end 69.31 vs the
+old saved output's 60.01 (people only, repo scorer; the old output also predates the calibration fix). Tried in `compile_match.py`
+(Barcelona-Man City): ids 27,338 -> 72,025, boxes in 250+ frame tracks 54% -> 27%, because the merge is off when jerseys are untrusted
+(67.9% duplicates); reverted there. Full-match diagnosis: the crop model's role head calls City's kit goalkeeper (~390k boxes,
+repaired by the kit rule), jersey digits fail on the kit fonts, ~3 of 12 sampled dropped live frames are normal wide shots
+(201 of 369 live shots dropped; 18.6 of 72.5 min lost inside kept shots). All GSR data is 9 Swiss Super League games: domain shift.
+
+## 2026-11-30: role auto-labeller on GSR (training labels for unlabelled footage)
+
+CPU. Colour-only kit clustering, test (box level): players 99.5% P / 95.6% R, team split 97.8%; goalkeeper 84.3 / 82.8, referee
+66.2 / 89.7. Goalkeeper vs referee needs a person (few tracks per clip). `docs/results/ROLE_AUTOLABEL.md`.
+
+## 2026-11-30: jersey labeller (SoccerNet legibility + PARSeq), checked on GSR
+
+GPU, 2 min. Per crop 39-67% precision (fixed torso crop instead of the paper's pose crop); with a per-track majority filter: test 98.7%
+precision on 12.6% of crops, 154 of 248 numbered tracks. `docs/results/JERSEY_OCR_LABELLER.md`.
+
+## 2026-11-30: jersey labeller with a pose-guided torso crop
+
+yolo11n-pose torso crop: per crop test 66.5% -> 71.2%; with the track filter at the strictest select target, test 99.4% precision on
+10.0% of crops (132 of 248 numbered tracks); fixed box 97.0%. `docs/results/JERSEY_OCR_LABELLER.md`.

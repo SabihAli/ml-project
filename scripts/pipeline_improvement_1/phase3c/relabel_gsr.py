@@ -65,7 +65,7 @@ def balls(a) -> None:
 
 def write(a) -> None:
     subprocess.run([PY, "-u", str(HERE / "make_pseudo_seqs.py"), "--pseudo", str(a.work), "--out", str(a.out),
-                    "--keep_names"], check=True)
+                    "--keep_names", "--ball_thr", str(a.ball_thr)] + (["--overwrite"] if a.overwrite else []), check=True)
     n = 0
     for r in discover(a.src):
         if r.split not in ("select", "test"):
@@ -90,6 +90,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--device", default="0")
     ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--ball_thr", type=float, default=0.4)
+    ap.add_argument("--overwrite", action="store_true")
     a = ap.parse_args()
     if a.step in ("balls", "all"):
         balls(a)

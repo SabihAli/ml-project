@@ -84,6 +84,10 @@ def train(a) -> None:
     def inflate(trainer):
         w = tm._first_conv(tm.model_of(trainer)).weight
         with torch.no_grad():
+            if src_w.shape[1] == w.shape[1]:          # an init that is already a 5-channel student: copy as is
+                w.copy_(src_w.to(w.device, w.dtype))
+                print(f"first conv copied from a {src_w.shape[1]}-channel init: {tuple(w.shape)}", flush=True)
+                return
             w.zero_()
             w[:, :3] = src_w.flip(1).to(w.device, w.dtype)
         print(f"first conv inflated: {tuple(w.shape)}, grey offsets {tm.OFFS} start at zero", flush=True)

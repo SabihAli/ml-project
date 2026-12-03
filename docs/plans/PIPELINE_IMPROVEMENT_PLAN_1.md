@@ -960,6 +960,11 @@ the frames already on disk (no re-download):
 
 ### Phase 3c --- Distillation into the live students (in progress, 2026-11-19)
 
+**Status 2026-11-21:** steps 1-5 done, plus a rerun at teacher cutoff 0.3 and the ball teacher T2 tried as the
+crop specialist (`docs/results/PIPELINE_IMPROVEMENT_1_PHASE3C.md`). Best on test: detector student ball 68.23% /
+91.12% (cutoff 0.4) or 66.66% / 94.68% (0.3); crop chain 71.64% / 86.60%. Every crop specialist lands within
+~2 pp, so the work moved to Phase 3d. Students not adopted; the 0.3-cutoff data feeds Phase 3d step 2.
+
 Decided with the user 2026-11-19, run end to end without check-ins (`scripts/pipeline_improvement_1/phase3c/
 run_phase3c.py`, resumable stage by stage):
 
@@ -1030,6 +1035,49 @@ larger tracker errors.
 **Exit condition:** Specialist recall improves on difficult held-out
 cases, particularly after multi-frame gaps, without unacceptable latency
 or false positives.
+
+### Phase 3d --- The ball pass, live (plan, 2026-11-21)
+
+**Goal:** live ball recall about 90% on `test` (today 76.3% / 90.2%), within the user's fixed 2-frame delay
+(t+1, t+2 usable, output fps = input fps).
+
+**Why the crop specialist cannot get there.** On `test` (gate 3), every crop specialist lands within 2 points
+of the others: c5c 69.47%, c5c students 71.64% (teacher cutoff 0.4) and 70.81% (0.3), the ball teacher's T2
+untrained on 640 crops 69.42% (`phase3c/eval_t2_crop_specialist.py`). The specialist only runs on frames the
+detector missed, within 15 frames of the last sighting, in a 640 window there, and keeps one box. The offline
+ball pass's 89.4% comes from three things the live path lacks: a detector that sees motion including the next
+frame, several candidates per frame, and a trajectory decode that picks the ball's path through them.
+
+Results and decisions: `docs/results/PIPELINE_IMPROVEMENT_1_PHASE3D.md`.
+
+**Status (update at every step):**
+
+| step | status | result on test (R / P) |
+|---|---|---|
+| 1 live decode ceiling | done 2026-11-21 | 88.68% / 93.26% (T2+T1, 25 past + 2 ahead); whole clip 89.44%; top-5 candidates hold the ball on 93.7% of frames |
+| 1 look-ahead 3-10 (user's question) | done 2026-11-21 | 2 -> 10 frames: +0.7 pp (T2+T1, 89.37%), +1.7 pp (T2 alone, 88.70% at 10, 88.95% at 8) |
+| 1b live decode tuning | teacher part done 2026-11-22; students / live detector running (`phase3d/tune_live_decode.py`) | knobs: no gain (test 88.68%); live decode 92.26% lag-tolerant on test vs whole clip 92.94%; most of the gap to 93.7% is label lag; learned scorer (<= ~2 pp) deferred |
+| 2 detector student t-1, t+1, 1280 | done 2026-11-22 (`runs/student/d2_s1280_c5_fwd_t03`) | ball 69.88% / 94.00%; top-5 candidates 79.4% (T2: 93.3%); live decode 71.14% / 94.10% |
+| 2b detector student t-1, t+1, **1920** | done 2026-11-22 (`runs/student/d3_s1920_c5_fwd_t03`) | ball 70.86% / 94.40%; top-5 83.8% (T2 93.3%); live decode 67.92% / 94.97%. 1920 costs ~2-3 ms p95 (TRT FP16, 3090) |
+| 2c T2 itself as the live ball detector (proposed) | next | step 1: T2 + live decode 87.00% / 94.13% strict |
+| 2c-e end-to-end GS-HOTA, 15 test seqs (`phase3d/gshota_live.py`, user's request) | done 2026-11-22 | GS-HOTA with ball: today 50.39%; T2 ball 50.74%; 1920 student athletes + T2 ball **54.16%** (AssA 47.3 -> 53.6). Ball barely moves GS-HOTA; the student's athletes do |
+| 2c-d identity loss in GS-HOTA (`phase3d/diagnose_identity_loss.py`) | done 2026-11-22 | perfect role+team per track 54.16% -> 65.05%; jersey scored officially 25.03% (perfect jersey 65.41%). Failures: team side flipped (022, 050), a kit classed as referee (054, 050, 044, 040) |
+| detection improvement | **closed tentatively 2026-11-22 (user)** | T2 live ball + 1920 student athletes; retrain later on more data |
+| downstream (roles, teams, jersey) | moved to `docs/plans/DOWNSTREAM_IMPROVEMENT_PLAN.md` 2026-11-22 | crop model c1: official test 31.58% -> 65.60% online (69.45% batch); see `docs/architecture/BEST_PIPELINE.md` |
+| 3 decode in `BallFuser` | not started | |
+| 4 reacquisition | not started | |
+| 5 latency, live check | not started | |
+
+| step | what | decision |
+|---|---|---|
+| 1 | Live decode ceiling (`phase3d/live_decode_ceiling.py`, CPU): the global decode run on frames [t-W, t+L] only, frame t taking that window's output, on Phase 3b's cached candidates | if near the global decode, the target is reachable live |
+| 1b | Live decode tuning (CPU, cached candidates): re-search the decode knobs for the 25 + 2 window on `select`; then candidate scoring beyond confidence (motion consistency, or a small learned scorer over top-5 features: confidence, rank, distance and speed to the path) | test recall against 88.68% and the 93.7% top-5 ceiling; sets the decode step 3 ports |
+| 2 | Detector student retrained on the teacher's layout t-1, t+1 (1 frame delay) instead of t-2, t-1, 1280, teacher labels (cutoff from Phase 3c's 0.3 vs 0.4 runs); it outputs top-5 ball candidates per frame | ball recall alone vs the student's 68.2% and T2's 83.2% (select) |
+| 3 | The windowed decode in `BallFuser` (look-ahead 2), replacing the plausibility gate; c5c candidates go into the decode | system recall on `test`, against step 1's ceiling |
+| 4 | Reacquisition after long losses (> 15 frames, up to 9.9 s today): the detector's low-confidence full-frame candidates feed the decode, which needs agreement across frames | longest miss, recall |
+| 5 | TensorRT export, 2-frame delay and fps parity in `process_stream`, p95 latency vs 28.7 ms, final `test` score with the full live chain | |
+
+Thresholds and knobs on `select`, frozen for `test`, also reported without SNGS-050.
 
 ## Phase 4 --- Build the ball tracker and long-gap reacquisition
 

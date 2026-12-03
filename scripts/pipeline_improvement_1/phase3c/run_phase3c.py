@@ -50,7 +50,8 @@ BRANCHES = [["relabel_gsr", "student_data", "det_train", "det_eval"],           
 
 
 def stages(a):
-    det_last = Path("runs/student/d1_s1280_c5/weights/last.pt")
+    det_last = Path(f"runs/student/{a.det_name}/weights/last.pt")
+    c5c_out = Path(a.c5c_out)
     ath_last = Path("runs/teacher/a1_s1920_ft/weights/last.pt")
     return [
         ("label_balls", [PY, "-u", f"{S3B}/pseudo_label_matches.py", "--n_games", "171", "--budget_gb", str(a.budget_gb)],
@@ -59,8 +60,8 @@ def stages(a):
                            "--patience", "4", "--close_mosaic", "3"] + (["--resume"] if ath_last.exists() else []), {}),
         ("athlete_choose", [PY, "-u", f"{S3C}/athlete_teacher.py", "choose"], {}),
         ("athlete_label", [PY, "-u", f"{S3C}/athlete_teacher.py", "label"], {}),
-        ("pseudo_seqs", [PY, "-u", f"{S3C}/make_pseudo_seqs.py"], {}),
-        ("relabel_gsr", [PY, "-u", f"{S3C}/relabel_gsr.py", "all"], {}),
+        ("pseudo_seqs", [PY, "-u", f"{S3C}/make_pseudo_seqs.py", "--ball_thr", str(a.ball_thr)] + a.ow, {}),
+        ("relabel_gsr", [PY, "-u", f"{S3C}/relabel_gsr.py", "all", "--ball_thr", str(a.ball_thr)] + a.ow, {}),
         ("student_data", [PY, "-u", f"{S3C}/build_student_data.py", "--src", SRC_T], {}),
         ("main_cache", [PY, "-u", f"{BT}/cache_main_detections.py", "run", "--src", SRC, "--out", str(CACHE),
                         "--weights", "runs/yolo26s_athlete_ball/best.pt", "--device", "0", "--half", "--batch", "32",
@@ -68,13 +69,13 @@ def stages(a):
         ("c5c_data", [PY, "-u", f"{BT}/build_ball_temporal_dataset.py", "build", "--src", SRC_T, "--cache", str(CACHE),
                       "--out", str(C5C_DATA), "--workers", "8", "--pseudo_easy_step", str(a.c5c_easy_step),
                       "--pseudo_hard_step", str(a.c5c_hard_step)], {}),
-        ("det_train", [PY, "-u", f"{S3C}/student_detector.py", "train", "--batch", str(a.det_batch), "--epochs", str(a.det_epochs), "--patience", "5"]
+        ("det_train", [PY, "-u", f"{S3C}/student_detector.py", "train", "--batch", str(a.det_batch), "--epochs", str(a.det_epochs), "--patience", "5", "--name", a.det_name]
          + (["--resume"] if det_last.exists() else []), {}),
         ("det_eval", None, {}),
-        ("c5c_train", [PY, "-u", f"{BT}/train_ball_temporal.py", "--data", str(C5C_DATA), "--out", str(C5C_OUT),
+        ("c5c_train", [PY, "-u", f"{BT}/train_ball_temporal.py", "--data", str(C5C_DATA), "--out", str(c5c_out),
                        "--channels", "5", "--motion_blur", "0.25", "--epochs", str(a.c5c_epochs), "--patience", "6",
                        "--init", "runs/ball_temporal/c5c/best.pt"]
-         + (["--resume"] if (C5C_OUT / "last.pt").exists() else []), {}),
+         + (["--resume"] if (c5c_out / "last.pt").exists() else []), {}),
         ("c5c_eval", None, {}),
     ]
 
@@ -90,18 +91,18 @@ def run(name, cmd, env, log_dir: Path) -> bool:
     return r.returncode == 0
 
 
-def composite(name, log_dir):
+def composite(name, log_dir, a):
     if name == "det_eval":
         return all(run(f"det_eval_{k}", c, {}, log_dir) for k, c in [
             ("student", [PY, "-u", f"{S3C}/student_detector.py", "eval", "--weights",
-                         "runs/student/d1_s1280_c5/weights/best.pt"]),
+                         f"runs/student/{a.det_name}/weights/best.pt"]),
             ("baseline", [PY, "-u", f"{S3C}/student_detector.py", "eval", "--baseline", "--weights",
                           "runs/yolo26s_athlete_ball/best.pt"])])
     if name == "c5c_eval":
         return all(run(f"c5c_eval_{k}", [PY, "-u", "scripts/ball_eval/eval_ball_temporal.py", "all", "--ckpt", ck,
                                           "--src", "data/gsr", "--cache", str(CACHE), "--data", str(C5C_DATA),
-                                          "--out", str(OUT / "eval" / f"c5c_{k}")], {}, log_dir)
-                   for k, ck in [("student", str(C5C_OUT / "best.pt")), ("baseline", "runs/ball_temporal/c5c/best.pt")])
+                                          "--out", str(OUT / "eval" / f"c5c_{k}{a.tag}")], {}, log_dir)
+                   for k, ck in [("student", str(Path(a.c5c_out) / "best.pt")), ("baseline", "runs/ball_temporal/c5c/best.pt")])
     raise ValueError(name)
 
 
@@ -115,8 +116,15 @@ def main() -> None:
     ap.add_argument("--c5c_easy_step", type=int, default=9)
     ap.add_argument("--c5c_hard_step", type=int, default=2)
     ap.add_argument("--min_free_gb", type=float, default=40, help="refuse c5c_data below this free space")
+    ap.add_argument("--ball_thr", type=float, default=0.4, help="teacher ball score for a positive label")
+    ap.add_argument("--tag", default="", help="separate state/logs/runs for a rerun, e.g. _t03")
+    ap.add_argument("--det_name", default=None)
+    ap.add_argument("--c5c_out", default=None)
     a = ap.parse_args()
-    state, logs = ROOT / OUT / "state", ROOT / OUT / "logs"
+    a.det_name = a.det_name or f"d1_s1280_c5{a.tag}"
+    a.c5c_out = a.c5c_out or f"{C5C_OUT}{a.tag}"
+    a.ow = ["--overwrite"] if a.tag else []            # a rerun with other labels rewrites the label files
+    state, logs = ROOT / OUT / f"state{a.tag}", ROOT / OUT / f"logs{a.tag}"
     state.mkdir(parents=True, exist_ok=True)
     logs.mkdir(parents=True, exist_ok=True)
     st = {name: (cmd, env) for name, cmd, env in stages(a)}
@@ -135,7 +143,7 @@ def main() -> None:
             if name == "c5c_data" and shutil.disk_usage(ROOT).free / 1e9 < a.min_free_gb:
                 raise SystemExit(f"c5c_data: less than {a.min_free_gb} GB free; free space first (voxblink/voxceleb)")
             cmd, env = st[name]
-            ok = composite(name, logs) if cmd is None else run(name, cmd, env, logs)
+            ok = composite(name, logs, a) if cmd is None else run(name, cmd, env, logs)
             if not ok:
                 raise SystemExit(f"stage {name} failed; see {logs / name}.log")
             (state / f"{name}.done").write_text(time.strftime("%Y-%m-%d %H:%M"))

@@ -53,8 +53,9 @@ def main() -> None:
     ap.add_argument("--gsr_stride", type=int, default=3)
     ap.add_argument("--pseudo_stride", type=int, default=5)
     ap.add_argument("--val_stride", type=int, default=10)
+    ap.add_argument("--exclude_gsrtest", action="store_true", help="leave out the 49 GSR test clips (official benchmark)")
     a = ap.parse_args()
-    refs = [r for r in discover(a.src) if r.split in ROLE]
+    refs = [r for r in discover(a.src) if r.split in ROLE and not (a.exclude_gsrtest and r.src_split == "gsrtest")]
     lists = {"train_gsr": [], "train_all": [], "val": [], "test": []}
     stats = {}
     for i, r in enumerate(refs, 1):

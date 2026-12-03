@@ -40,7 +40,9 @@ from gsr_io import SeqReader, discover, parse_labels  # noqa: E402
 # An environment variable, not argv, so spawned dataloader workers (which re-import this file) agree.
 DTS = tuple(sorted(int(d) for d in os.environ.get("TEACHER_DTS", "1").split(",")))
 OFFS = tuple(-d for d in reversed(DTS)) + DTS     # channel order after B, G, R: t-max .. t-1, t+1 .. t+max
-if os.environ.get("TEACHER_OFFS"):                 # explicit offsets, e.g. "-2,-1" for a causal (live) student
+if os.environ.get("TEACHER_OFFS") == "none":      # no motion channels: a plain 3-channel model (the live detector)
+    OFFS, DTS = (), (0,)
+elif os.environ.get("TEACHER_OFFS"):               # explicit offsets, e.g. "-2,-1" for a causal (live) student
     OFFS = tuple(int(o) for o in os.environ["TEACHER_OFFS"].split(","))
     DTS = (max(abs(o) for o in OFFS),)
 CH = 3 + len(OFFS)
@@ -171,7 +173,7 @@ def _candidates_per_frame(model, refs, a, topk: int, conf: float) -> dict:
             for k in [k for k in cache if k < fs[0] - max(DTS)]:
                 del cache[k]
             res = model.predict(ims, imgsz=a.imgsz, conf=conf, iou=0.5, max_det=a.max_det,
-                                half=True, device=a.device, verbose=False)
+                                half=True, device=a.device, verbose=False, classes=getattr(a, "classes", None))
             for f, rr in zip(fs, res):
                 b = rr.boxes
                 if b is None or not len(b):
@@ -241,6 +243,8 @@ def main() -> None:
     ap.add_argument("--eval_out", type=Path, default=None)
     ap.add_argument("--topk", type=int, default=5, help="dump: candidates kept per frame")
     ap.add_argument("--dump_conf", type=float, default=0.001, help="dump: lowest candidate score kept")
+    ap.add_argument("--classes", type=int, nargs="+", default=None,
+                    help="dump/eval: keep only these classes (1 = ball for a 2-class athlete/ball student)")
     a = ap.parse_args()
     if a.dts and a.dts != os.environ.get("TEACHER_DTS", "1"):
         import subprocess                           # re-run with it set (the module-level DTS reads it);

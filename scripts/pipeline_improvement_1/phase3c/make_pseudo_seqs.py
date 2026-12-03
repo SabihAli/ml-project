@@ -42,6 +42,7 @@ def main() -> None:
     ap.add_argument("--ball_thr", type=float, default=0.4)
     ap.add_argument("--athlete_eval", type=Path, default=EVAL, help="athlete_teacher.py choose output (its conf)")
     ap.add_argument("--athlete_conf", type=float, default=None, help="override the chosen athlete confidence")
+    ap.add_argument("--overwrite", action="store_true", help="rewrite existing Labels-GameState.json")
     ap.add_argument("--keep_names", action="store_true",
                     help="write <out>/<window key> (e.g. train/SNGS-060) instead of <out>/test/PSL-n: relabel_gsr.py")
     a = ap.parse_args()
@@ -62,7 +63,7 @@ def main() -> None:
             name = index.setdefault(key, f"PSL-{len(index) + 1:05d}")
             seq = a.out / "test" / name
         lab_f = seq / "Labels-GameState.json"
-        if lab_f.exists():
+        if lab_f.exists() and not a.overwrite:
             continue
         frames = json.loads((w / "labels.json").read_text())["frames"]
         aths = json.loads((w / "athletes.json").read_text())
