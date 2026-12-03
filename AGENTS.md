@@ -159,7 +159,7 @@ Every stage communicates via a shared **pandas DataFrame** passed by reference t
 - `gsr_pipeline/configs/default.yaml` — the single runtime configuration file; all module constructors are instantiated with `**cfg.get("<section>", {})`.
 - `gsr_pipeline/__init__.py` — package docstring explains design rationale vs. the original baseline; exports `GSRPipeline` only.
 - `gsr_pipeline/nbjw_calib/setup.py` — the vendored calibration sub-package must be `pip install -e`'d separately (per README installation steps); it is NOT installed automatically by `requirements.txt`.
-- `runs/yolo26s_athlete_ball/` and `runs/ball_temporal/c5c/` — the committed detector and ball-specialist artifacts (ONNX + `.json` sidecar each; the runtime refuses an ONNX whose checksum doesn't match its sidecar). Referenced by `configs/default.yaml`'s `detector.onnx_path` and `ball_specialist.onnx_path`.
+- `runs/yolo26s_athlete_ball/` and `runs/ball_temporal/c5c/` — the detector and ball-specialist artifacts. Only the `.json` sidecars and training metadata are tracked; **the weights themselves (`*.pt`, `*.onnx`) are proprietary and gitignored** (as of 2026-12-03), distributed out of band as an asset bundle (`scripts/package_assets.py`). The runtime refuses an ONNX whose checksum doesn't match its sidecar. Referenced by `configs/default.yaml`'s `detector.onnx_path` and `ball_specialist.onnx_path`.
 
 ## Development Setup
 
@@ -305,7 +305,7 @@ So "tests pass" means the Path B runtime's logic passes — it is not evidence t
 
 - **`gsr_pipeline/configs/default.yaml`** is the sole runtime config file, covering `detector`, `ball_specialist`, `reid`, `tracker`, `calibration`, `jersey`, `refiner`, `output`, `possession`, `live_roles`, `athlete_roles` and `reid_worker_pool` sections, plus the API's. `run.py --device` overrides device settings across `detector`/`ball_specialist`/`reid`/`calibration`/`jersey` at runtime. Module tunables live here, not in code. `athlete_roles` and `live_roles` values were set on one sequence (SNGS-021) and the 250-frame fit window path_b_eval measured; treat them as provisional.
 - **Environment variables**: `CV_SERVICE_API_KEY`, required by the `api/` service (it fails closed without it). `gsr_pipeline` itself reads none. Downloading the GSR splits needs no SoccerNet password (`docs/guides/BALL_TEMPORAL_GUIDE.md` §3).
-- **Model weights**: the athlete/ball detector and c5c ONNX files (committed under `runs/`) and calibration checkpoints under `data/pretrained_models/calibration/` (gitignored, auto-downloaded on first run).
+- **Model weights**: all of them are gitignored and never committed — `*.pt`, `*.pth`, `*.onnx`, `*.engine` are ignored tree-wide. The athlete/ball detector and c5c ONNX under `runs/`, plus the calibration checkpoints under `data/pretrained_models/calibration/`, come from the out-of-band asset bundle (`python scripts/package_assets.py`); the calibration checkpoints also still auto-download from Zenodo on first run.
 - **TensorRT engines** (`<onnx stem>_fp16.engine` beside each ONNX, with a `.json` sidecar): built automatically at startup when missing, controlled by `detector.auto_build_engine`, `ball_specialist.auto_build_engine` and `calibration.auto_build_engine` (default true; `gsr_pipeline/runtime/trt_runner.ensure_engine`). Needs CUDA and the `tensorrt` package; the first build takes minutes. An engine that exists but was built for another GPU/TRT version is refused (fallback to ORT GPU), never rebuilt automatically.
 - No secrets, API keys, or credentials are present in tracked files.
 
@@ -338,7 +338,8 @@ Do not make these changes without explicit user instruction, given the effects n
 
 - **Changing the GS-HOTA formula in `evaluate.py`** or the JSON schema in `output.save_results_json` — breaks compatibility with the official SoccerNet-GSR evaluation protocol referenced throughout `docs/architecture/GSR_PIPELINE.md` and README.
 - **Changing the detector's or c5c's sidecar contract** (class names, input shape, threshold) without re-exporting the ONNX and re-running the gates — the runtime trusts the sidecar, and c5c's 0.70 threshold was chosen on `select` and frozen for the test gate.
-- **Replacing or retraining the committed models under `runs/`** — committed artifacts others depend on for reproducibility; treat as a deliberate, reviewed decision, with a dated `PERF_LOG.md` entry.
+- **Replacing or retraining the models under `runs/`** — others depend on them for reproducibility, and they are no longer recoverable from git; treat as a deliberate, reviewed decision, with a dated `PERF_LOG.md` entry.
+- **Committing any model weight file** (`*.pt`, `*.pth`, `*.onnx`, `*.engine`, `*.safetensors`) or removing those rules from `.gitignore` — the weights are proprietary and must stay out of the repository.
 - **Modifying `gsr_pipeline/nbjw_calib/`'s vendored model code** — it is a third-party calibration package pulled in as-is; upstream-diverging edits should be minimized and clearly flagged.
 - **Removing/downgrading dependencies in `requirements.txt`** without checking all importers — several are optional/lazily-imported (`torchreid`, `easyocr`) with custom error handling; removing them silently changes failure behavior.
 - **Committing files under `data/` or `runs/`** other than the Path B detector in `runs/yolo26s_athlete_ball/` and the ball specialist in `runs/ball_temporal/c5c/` — they are deliberately gitignored (large datasets, outputs and training artifacts).
