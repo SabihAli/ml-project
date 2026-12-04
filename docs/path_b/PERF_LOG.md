@@ -724,3 +724,32 @@ precision on 12.6% of crops, 154 of 248 numbered tracks. `docs/results/JERSEY_OC
 
 yolo11n-pose torso crop: per crop test 66.5% -> 71.2%; with the track filter at the strictest select target, test 99.4% precision on
 10.0% of crops (132 of 248 numbered tracks); fixed box 97.0%. `docs/results/JERSEY_OCR_LABELLER.md`.
+
+## 2026-12-03: goalkeeper / referee per kit group (full-match plan step 4)
+
+GSR mini-matches (one per game and split), CPU + a GPU jersey pass. Test, box level: goalkeeper 84.3/83.1 -> 84.2/89.6 (P/R),
+referee 67.2/94.0 -> 82.8/93.6, players 99.5/96.1 -> 99.5/98.1. Crowd rule (>= 4 at once = a team) carries most of it; jersey
+numbers add nothing on GSR. `docs/results/ROLE_AUTOLABEL.md` step 4.
+
+## 2026-12-04: Ultralytics VLM (vlm-4b) pilot on GSR
+
+Hosted API, per frame. Roles on 200 frames (P / R): player 92.3 / 91.3, goalkeeper 78.4 / 86.6, referee 91.6 / 78.2, ball 88.9 / 72.3.
+Jersey numbers via 99 prompts: 45.1% right on matched boxes: not usable. `docs/results/VLM_PILOT.md`.
+
+## 2026-12-04: why SNGS-023 is the worst test clip (54.66 vs 79.77 mean)
+
+CPU, oracle decomposition over the adopted batch chain. Pure calibration: the location oracle alone gives +26.5 pp (54.7 -> 81.2);
+role / team / id / box oracles move it under 1 pp. Pitch error median 1.31 m (p90 3.05 m) against 0.28-0.51 m on the other 14, while
+its image-space detection is the best of the set (athlete 97.5 R / 99.0 P, ball 97.5 R, roles 100%). Present in the raw NBJW H
+(1.53 m) — repair and smoothing only reach 1.33 m. Cause: a tight zoom with almost no line intersections; keypoints are 16.9 px off
+(7-9 px on good clips) and span 668 px of image width (1060-1568 px elsewhere). `docs/results/SNGS023_DIAGNOSIS.md`.
+
+## 2026-12-04: Qwen3-VL-8B-Instruct (local) pilot on GSR crops
+
+RTX 3090, 5.8 min, 3,173 crops. Roles (P / R): player 98.1 / 96.1, goalkeeper 72.7 / 77.6, referee 75.4 / 88.7. Numbers: 44.3% right
+where answered. Not adopted. `docs/results/VLM_PILOT.md`.
+
+## 2026-12-04: Grad single-stage jersey model vs Koshkina readers on GSR
+
+RTX 3090, 4.2 min, 54,347 crops. Per crop at uncertainty <= 0.3: 93.2% right (Koshkina 71.2%). Track filter, test: Grad 98.1% on 17.4%
+of crops (223 tracks); Koshkina 99.4% on 10.0% (132); both agree 99.1% on 13.8% (208), adopted. `docs/results/JERSEY_OCR_LABELLER.md`.

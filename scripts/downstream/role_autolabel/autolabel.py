@@ -77,7 +77,7 @@ def prepare(j):
     lab = {by[k][j]: (gp[k][i]["r"], gp[k][i]["m"]) for k in m for j, i in m[k].items()}
     pos_of = {int(i): k for k, i in enumerate(z["idx"])}
     files = {int(f.stem): f for f in (ROOT / "data/gsr/valid" / s / "img1").glob("*.jpg")}
-    T = defaultdict(lambda: {"emb": [], "hist": [], "role": [], "xy": [], "boxes": []})
+    T = defaultdict(lambda: {"emb": [], "hist": [], "role": [], "xy": [], "boxes": [], "pos": [], "xyb": [], "ltwh": []})
     for k, ii in sorted(by.items()):
         im = cv2.imread(str(files[k]))
         for i in ii:
@@ -92,6 +92,9 @@ def prepare(j):
             if r["pitch"]:
                 t["xy"].append((r["pitch"]["x_bottom_middle"], r["pitch"]["y_bottom_middle"]))
             t["boxes"].append(lab.get(i))                    # (gt role, gt team) or None
+            t["pos"].append(r["pos"])                        # per box: frame, pitch xy (or None), image box
+            t["xyb"].append((r["pitch"]["x_bottom_middle"], r["pitch"]["y_bottom_middle"]) if r["pitch"] else None)
+            t["ltwh"].append(tuple(r["ltwh"]))
     out = {}
     for tid, t in T.items():
         if not t["emb"]:
@@ -99,7 +102,8 @@ def prepare(j):
         e = np.mean(t["emb"], 0)
         hm = np.mean(t["hist"], 0)
         out[tid] = dict(n=len(t["emb"]), emb=e / (np.linalg.norm(e) + 1e-9), hist=hm / (np.linalg.norm(hm) + 1e-9),
-                        head=ROLES[int(np.argmax(np.mean(t["role"], 0)))], xy=np.array(t["xy"]).reshape(-1, 2), boxes=t["boxes"])
+                        head=ROLES[int(np.argmax(np.mean(t["role"], 0)))], xy=np.array(t["xy"]).reshape(-1, 2), boxes=t["boxes"],
+                        pos=t["pos"], xyb=t["xyb"], ltwh=t["ltwh"])
     res = (split, s, out)
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(pickle.dumps(res))

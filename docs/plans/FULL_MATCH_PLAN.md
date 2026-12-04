@@ -1,6 +1,6 @@
 # Full-match quality plan (started 2026-11-29)
 
-**Status: steps 1-3 done (tools and labellers checked on GSR); step 4 (goalkeeper / referee) next.** Results:
+**Status: steps 1-4 done on GSR (tools and labellers); step 5 (labelling SoccerNet footage) next.** Results:
 `docs/results/ROLE_AUTOLABEL.md`, `docs/results/JERSEY_OCR_LABELLER.md`; measurements in `docs/path_b/PERF_LOG.md`.
 
 ## Why
@@ -25,8 +25,8 @@ Jersey numbers block three things at once: jersey labels, the track merge, and t
 |---|---|---|
 | 1 | hand-checked test set: 10 random clips, 1 frame/s, 300 frames (`scripts/mock_data/testset/`: build, browser annotator, scorer) | tool done; labelling by the user in progress (4 frames) |
 | 2 | role auto-labeller without a role model: kit clusters per clip, two heaviest = teams, others goalkeeper / referee by position (`scripts/downstream/role_autolabel/`) | done on GSR: players 99.5% P, team split 97.8%; goalkeeper 84% / referee 66% precision, not usable alone |
-| 3 | jersey labeller: SoccerNet legibility + PARSeq readers (Koshkina & Elder, CC BY-NC 3.0, user-approved), pose torso crop (yolo11n-pose), per-crop reads kept when they agree with the track majority (`scripts/downstream/jersey_ocr/`) | done on GSR: test 99.4% precision on 10.0% of crops, 132 of 248 numbered tracks |
-| 4 | goalkeeper / referee without people: group non-team tracks by kit over a whole match; officials = kit seen 2-3 times at once, on touchlines, never a readable number; goalkeepers = one person per kit, near one goal, with numbers. Checked on GSR games pooled into mini-matches and on the test set | next |
+| 3 | jersey labeller: SoccerNet legibility + PARSeq readers (Koshkina & Elder, CC BY-NC 3.0, user-approved), pose torso crop (yolo11n-pose), per-crop reads kept when they agree with the track majority (`scripts/downstream/jersey_ocr/`) | done on GSR: test 99.4% precision on 10.0% of crops, 132 of 248 numbered tracks; 2026-12-04: Grad's single-stage model added, both readers must agree: test 99.1% on 13.8% of crops, 208 tracks |
+| 4 | goalkeeper / referee without people: group non-team tracks by kit over a whole match and decide per group: crowd (>= 4 at once = a team), at once, goal area, touchline, numbers (`role_autolabel/gkref.py`) | done on GSR mini-matches: test goalkeeper 84 / 90 (P / R), referee 83 / 94, players 99.5 / 98; numbers add nothing on GSR; full-match check pending |
 | 5 | label SoccerNet footage (Barcelona-City first, test-set clips held out; then other matches): roles from steps 2 + 4, jerseys from step 3 | not started |
 | 6 | fine-tune the crop model's role and digit heads on those labels mixed with GSR; score on GSR and the test set | not started |
 | 7 | with trusted jerseys: turn the merge and the pitch-metre tracker on in `compile_match.py`; fix the dropped wide shots (calibration rejection) | not started |
@@ -36,4 +36,5 @@ Jersey numbers block three things at once: jersey labels, the track merge, and t
 - Nothing from the 10 test-set clips goes into training labels.
 - Settings chosen on GSR `select`, frozen for `test`, as everywhere else.
 - Jersey labels are per crop: a crop gets a number only when it shows one (no copying along tracks); roles may be labelled per track.
-- The readers in step 3 are non-commercial (CC BY-NC 3.0); weights and their code stay outside the repo (`G:/Sabih/ext`).
+- VLMs tried for labels (`docs/results/VLM_PILOT.md`): Ultralytics VLM and Qwen3-VL-8B read numbers poorly (44-45%); roles 73-92% per frame / crop.
+- The readers in step 3 are non-commercial (Koshkina CC BY-NC 3.0, Grad CC BY-NC-SA 4.0); weights and their code stay outside the repo (`G:/Sabih/ext`).

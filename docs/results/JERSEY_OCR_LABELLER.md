@@ -40,3 +40,26 @@ at the select precision target), frozen for test:
 | **99.5%** | **pose** (legibility >= 0.9, majority >= 80%, >= 2 votes) | **99.4%** | 3,354 (10.0%) | 132 |
 
 Adopted for training labels: pose, the 99.5% setting. The fixed box does not hold its select precision on test; pose does.
+
+## Grad's single-stage uncertainty-aware model (2026-12-04)
+
+`scripts/downstream/jersey_ocr/jnr_eval.py`. Grad, CVPRW 2025 (github.com/lukaszgrad/uncertainty-jnr; LICENSE file **CC BY-NC-SA 4.0**,
+non-commercial; the README badge says CC-BY-SA). Released checkpoint: ViT-B/8 trained on SoccerNet (paper: test 86.37%, challenge 83.52%
+tracklet accuracy; their better 200M-image models are not released). Code and 1 GB checkpoint in `G:/Sabih/ext/uncertainty-jnr`; the
+checkpoint holds plain tensors only (loaded with `weights_only=True`); timm 0.9.5 from `G:/Sabih/ext/pylib`. Input: the whole GSR box;
+the model drops head and legs itself. Same 54,347 crops as above. 4.2 min on the RTX 3090.
+
+Per crop, test: uncertainty <= 0.3: **93.2% right** on 19.2% of numbered crops (Koshkina + pose crop: 71.2% on legible crops).
+
+Track-majority filter, settings searched on select, frozen for test:
+
+| reader | test precision | crops labelled | tracks (of 248) |
+|---|---|---|---|
+| Koshkina, pose (adopted 2026-11-30) | 99.4% | 3,354 (10.0%) | 132 |
+| Grad (uncertainty <= 0.8, majority 0.5, 2 votes) | 98.1% | 5,830 (17.4%) | 223 |
+| **both agree** (Grad uncertainty <= 0.8, Koshkina legibility >= 0.3, same number) | **99.1%** | **4,603 (13.8%)** | **208** |
+
+**Adopted for training labels: both readers agree.** Nearly the same precision as Koshkina alone with 37% more crops and 58% more players.
+
+Caveat: both readers were trained on SoccerNet's jersey dataset, which comes from SoccerNet broadcasts like GSR's; overlap with these
+GSR clips is possible and would flatter both. The Barcelona-Man City test set is the independent check.

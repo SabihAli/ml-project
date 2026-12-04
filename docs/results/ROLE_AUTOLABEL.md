@@ -20,3 +20,25 @@ clusters are the teams; other tracks are goalkeepers (median |x| >= gk_x) or ref
   Precision can be bought only with recall (round 3).
 - Non-team tracks are few (about 3-6 per 30 s clip: referee, linesmen, goalkeepers), so a person sorting them is cheap.
   Plan: auto-label players and teams; flag every non-team track (round 2 setting, high recall) for a human to sort.
+
+## Step 4: goalkeeper or referee per kit group (2026-12-03)
+
+`scripts/downstream/role_autolabel/gkref.py`. Starts from round 2's labels; the tracks it calls goalkeeper or referee ("odd" tracks)
+are grouped by kit (average-linkage cosine on the torso histograms) over a whole mini-match, and each group is decided at once:
+crowd (>= 4 boxes in one frame: part of a team, so players), numbers (share of tracks with a jersey-labeller number), how many at once,
+touchline and goal-area share. GSR has no full matches: each game's select clips are one mini-match and its test clips another
+(3 games x 2, 3-7 clips each). Settings chosen on the select mini-matches (2,592 combinations), frozen for test. Box level:
+
+| test (frozen) | goalkeeper P / R | referee P / R | player P / R |
+|---|---|---|---|
+| round 2: position rule per track | 84.3 / 83.1 | 67.2 / 94.0 | 99.5 / 96.1 |
+| **kit groups** (link 0.25, crowd 4, at once < 2, goal area >= 0.3, touchline < 0.2, numbers >= 0.2) | 84.2 / **89.6** | **82.8** / 93.6 | 99.5 / **98.1** |
+| same, without numbers | 86.5 / 89.6 | 81.7 / 93.6 | 99.5 / 98.1 |
+| same, without the crowd rule | 59.7 / 89.6 | 82.8 / 93.6 | 99.5 / 96.1 |
+
+- Most of round 2's referee errors were not goalkeepers but a whole team: in game 3 (044, 045, 051, 054) KMeans left one team's kit
+  outside the two "team" clusters, so 5-6k player boxes per split were called referee. The crowd rule returns them as players
+  (their team side is not assigned yet).
+- Numbers do not help on GSR: the jersey labeller finds a number on 19 of 195 odd tracks (goalkeepers are far from the camera and
+  their tracks are short); select picks a numbers rule, test is slightly better without it.
+- Mini-matches are 1.5-3.5 min. On a full match the at-once and goal-area evidence covers 90 minutes; not measured yet.
