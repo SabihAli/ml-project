@@ -43,7 +43,12 @@ DIGIT = {"train": 1, "valid": 2, "test": 3}
 
 
 def clips(a):
-    return a.sequences or sorted(p.name for p in (ROOT / "data/gsr" / a.split).glob("SNGS-*") if p.is_dir())
+    return a.sequences or sorted(p.name for p in (base(a) / a.split).glob("*-*") if p.is_dir())
+
+
+def base(a):
+    """data/gsr, or another folder laid out like it (--data, e.g. data/pseudo_gsr for the SoccerNet windows)."""
+    return a.data if a.data else ROOT / "data/gsr"
 
 
 # --------------------------------------------------------------------------------------------------------- infer [GPU]
@@ -84,7 +89,7 @@ def infer(a) -> None:
         if dst.exists():
             continue
         t0 = time.time()
-        files = sorted((ROOT / "data/gsr" / a.split / s / "img1").glob("*.jpg"))
+        files = sorted((base(a) / a.split / s / "img1").glob("*.jpg"))
         files = files[:a.max_frames] if a.max_frames else files
         calib = LiveCalibrator(
             kp, image_width=1920, image_height=1080, use_prev_homography=c.get("use_prev_homography", True),
@@ -229,6 +234,7 @@ def main() -> None:
     ap.add_argument("--crop", type=Path)
     ap.add_argument("--student_conf", type=float, default=0.40)
     ap.add_argument("--sequences", nargs="*")
+    ap.add_argument("--data", type=Path, help="data root laid out like data/gsr (default data/gsr)")
     ap.add_argument("--max_frames", type=int, default=0, help="smoke test")
     ap.add_argument("--procs", type=int, default=8)
     ap.add_argument("--trackeval", type=Path)

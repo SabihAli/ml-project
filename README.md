@@ -142,6 +142,7 @@ The inline comments explain each tunable and where its value came from.
 | `docs/guides/` | `PATH_B_EVAL_GUIDE.md` | scoring the Path B pipeline end to end with GS-HOTA, jersey counted (local GPU) |
 | | `BALL_TEMPORAL_GUIDE.md`, `BALL_TEMPORAL_KAGGLE_GUIDE.md` | the ball specialist work, local GPU and Kaggle |
 | | `BEST_PIPELINE.md` | the best batch result (79.77% test) and the best live-capable configuration |
+| | `FOOTAGE_LABELLER.md` | the footage labeller: role, team, "other" and jersey labels on unlabelled SoccerNet footage, every decision and its measurement |
 | `docs/plans/` | `PIPELINE_IMPROVEMENT_PLAN_1.md` | detection and ball improvement (teachers, students, live decode) |
 | | `DOWNSTREAM_IMPROVEMENT_PLAN.md` | roles, teams, jerseys, tracking (steps 1-6) |
 | | `CALIBRATION_IMPROVEMENT_PLAN.md` | calibration diagnosis and offline improvement |

@@ -42,3 +42,15 @@ touchline and goal-area share. GSR has no full matches: each game's select clips
 - Numbers do not help on GSR: the jersey labeller finds a number on 19 of 195 odd tracks (goalkeepers are far from the camera and
   their tracks are short); select picks a numbers rule, test is slightly better without it.
 - Mini-matches are 1.5-3.5 min. On a full match the at-once and goal-area evidence covers 90 minutes; not measured yet.
+
+## On SoccerNet footage (2026-12-05)
+
+The labeller runs on 330 windows (`scripts/downstream/trainset/label_windows.py`), with three additions checked on GSR:
+
+| addition | rule | GSR test |
+|---|---|---|
+| one referee in open play | 2+ referee tracks away from the touchline that share ≥ 10 frames: only the one least like either team keeps the label; the others get none | referee precision 78.8 → 90.2%; players stay 99.2%. Relabelling them as players instead dropped player precision to 97.9% |
+| motion agreement | goalkeeper = ≥ 20% of positions in an 18-yard box and ≤ 40 m covered; goalkeeper / referee labels kept only where kit groups and motion agree | motion alone 94.4% of boxes right; agreement 100% (select and test), 85% kept |
+| graphics corners | box centre in the outer 12% of the width and the top 12% / bottom 15% of the height: no label | costs 1.85% of boxes; stillness rules dropped 4-19% of real players |
+
+Speed did not separate goalkeepers from referees; distance covered did (the user's idea). Details: `docs/architecture/FOOTAGE_LABELLER.md` §4.

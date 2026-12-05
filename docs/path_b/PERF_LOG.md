@@ -753,3 +753,41 @@ where answered. Not adopted. `docs/results/VLM_PILOT.md`.
 
 RTX 3090, 4.2 min, 54,347 crops. Per crop at uncertainty <= 0.3: 93.2% right (Koshkina 71.2%). Track filter, test: Grad 98.1% on 17.4%
 of crops (223 tracks); Koshkina 99.4% on 10.0% (132); both agree 99.1% on 13.8% (208), adopted. `docs/results/JERSEY_OCR_LABELLER.md`.
+
+## 2026-12-05: footage labeller on 330 SoccerNet windows (full-match plan step 5)
+
+RTX 3090. Inference + calibration with the 79.77 chain: about 2.8 min per window. Split by match: train 49 / val 6; 11 Barcelona or City matches held out.
+
+- **Roles and teams** (GSR test unless noted):
+  - Shade-normalised kit histogram: equal to the old one (select F1 84.0 vs 84.5, test 87.4 vs 86.0).
+  - One referee in open play, extra referees left unlabelled: referee precision 78.8 → 90.2%, players 99.2%.
+  - Goalkeeper / referee by motion (≥ 20% of positions in a box and ≤ 40 m covered): 94.4% of boxes right. Kept only where it agrees with kit groups: 100% on select and test, 85% kept.
+  - Graphics corners: 1.85% of boxes.
+  - Windows (train + val): 84% of boxes labelled. Checks: > 4 referees 0.00%, > 12 per team 0.96%, > 3 goalkeepers 0.05% of frames.
+- **"Other"** = off the pitch + kit unlike everyone on it + Qwen3-VL-8B asked what the person wears (bib or clothes on ≥ 4 of 5 crops). Val: 19 of 32 candidates kept, all right by eye.
+- **Jersey labels:**
+  - Looser thresholds + the track's number copied to crops with legibility ≥ 0.5: GSR test 99.1 → 96.9% precision, 4,603 → 7,416 crops, 208 → 246 of 248 tracks.
+  - Qwen check (≥ 2 answers on another number → track dropped) queued.
+
+`docs/architecture/FOOTAGE_LABELLER.md`.
+
+## 2026-12-05: jersey decision over a track: pooled crop model, Qwen as a second reader
+
+GSR boxes and tracks, every 5th frame, crop model c1_osnet_256; settings chosen on select. Test track F1:
+
+| decision | F1 | precision | recall |
+|---|---|---|---|
+| today (confidence vote) | 83.9% | 74.8% | 95.6% |
+| digit log-probabilities pooled over crops with legibility ≥ 0.3, legibility-weighted | 90.7% | 87.3% | 94.4% |
+| pooled + Qwen veto (select prefers pooled alone) | 93.0% | 95.3% | 90.7% |
+| number only when pooled and Qwen agree | 91.3% | 98.6% | 85.1% |
+
+The crop model's own "no number" output does not help as a weight: its digit heads never saw unnumbered crops. Not wired into the pipeline yet. `docs/architecture/FOOTAGE_LABELLER.md` §7.
+
+## 2026-12-05: footage labels finished (330 windows)
+
+- **Jersey v1** (looser thresholds + copy): 157,682 of 777,877 crops read (20.3%), 19,769 numbered tracks.
+- **Jersey v2** (Qwen check, ≥ 2 answers on another number → track dropped): 141,315 crops, 18,205 tracks (7.9% vetoed).
+- **"Other"** on train: 20 of 161 candidates kept, about 18 right by eye. With val that is 39 tracks: too few, so GSR has to carry the class.
+
+Qwen check ran in about 40 min on an RTX 3090. `docs/architecture/FOOTAGE_LABELLER.md`.

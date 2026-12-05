@@ -63,3 +63,20 @@ Track-majority filter, settings searched on select, frozen for test:
 
 Caveat: both readers were trained on SoccerNet's jersey dataset, which comes from SoccerNet broadcasts like GSR's; overlap with these
 GSR clips is possible and would flatter both. The Barcelona-Man City test set is the independent check.
+
+## More labels: looser thresholds and copying along the track (2026-12-05)
+
+`scripts/downstream/trainset/jersey_recall.py`, using the cached reads above. GSR every 5th frame. Settings chosen on select, frozen for test.
+
+| rule | test precision | test crops | tracks (of 248) |
+|---|---|---|---|
+| both agree (adopted 2026-12-04) | 99.1% | 4,603 | 208 |
+| looser: uncertainty ≤ 1.0, no legibility floor, 1 vote | 98.9% | 5,115 | 246 |
+| copy the track's number to crops with legibility ≥ 0.5 | 96.1% | 7,093 | 208 |
+| **looser + copy (adopted for footage labels, user's decision)** | **96.9%** | **7,416** | **246** |
+| copy to every crop of the track | 97.0% | 23,563 | 208 |
+
+The precision column checks the number, not whether it shows. GSR gives one number per track.
+- By eye, about 15% of copied crops are front views, or have another player in the box (`trainset/jersey_recall_copy.jpg`).
+- On the SoccerNet windows, a Qwen3-VL-8B check then drops tracks where ≥ 2 of 3 Qwen answers give another number.
+- See `docs/architecture/FOOTAGE_LABELLER.md` §6.

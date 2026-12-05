@@ -41,3 +41,22 @@ Main confusions: player -> referee 68, player -> goalkeeper 34, goalkeeper -> pl
 
 Jersey numbers: a number on 49.4% of 2,901 player / goalkeeper crops; **44.3% right** where GSR has one. Not usable (Ultralytics VLM
 45.1%, our reader 71.2% per crop, 99.4% with the track filter).
+
+## Qwen3-VL-8B as a checker (2026-12-05)
+
+Qwen is weak as a lone reader. It is useful as a check on candidates another rule has already found:
+
+- **"Other" (ball boys, stewards, staff).**
+  - Asked the role, Qwen called ball boys and stewards "player": 2 of 32 val candidates kept.
+  - Asked what the person **wears** (team kit / referee uniform / bib / ordinary clothes; other when bib + clothes ≥ 4 of 5 crops): 19 of 32 kept, all right by eye.
+  - It rejected all players and linesmen at the line, and missed 5 ball boys.
+  - `trainset/other_vlm.py`.
+- **Jersey numbers, second reader on GSR tracks** (3 most legible crops per track; `crop_model/jersey_vlm.py`).
+
+  | | test F1 | precision | recall |
+  |---|---|---|---|
+  | Qwen alone | 86.2% | 86.6% | 85.9% |
+  | Crop model pooled + Qwen veto | 93.0% | 95.3% | 90.7% |
+  | Number only when both agree | 91.3% | 98.6% | 85.1% |
+
+  Qwen adds no recall. It is used as a veto on the footage jersey labels (`trainset/jersey_vlm_windows.py`).

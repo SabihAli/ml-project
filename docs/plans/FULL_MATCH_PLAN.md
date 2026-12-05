@@ -1,7 +1,8 @@
 # Full-match quality plan (started 2026-11-29)
 
-**Status: steps 1-4 done on GSR (tools and labellers); step 5 (labelling SoccerNet footage) next.** Results:
-`docs/results/ROLE_AUTOLABEL.md`, `docs/results/JERSEY_OCR_LABELLER.md`; measurements in `docs/path_b/PERF_LOG.md`.
+**Status (2026-12-05): steps 1-4 done on GSR; step 5 labels done on the 330 windows (train + val); step 6 (fine-tune) next.** The footage
+labeller and every decision behind it: `docs/architecture/FOOTAGE_LABELLER.md`. Results: `docs/results/ROLE_AUTOLABEL.md`,
+`docs/results/JERSEY_OCR_LABELLER.md`, `docs/results/VLM_PILOT.md`; measurements in `docs/path_b/PERF_LOG.md`.
 
 ## Why
 
@@ -27,14 +28,19 @@ Jersey numbers block three things at once: jersey labels, the track merge, and t
 | 2 | role auto-labeller without a role model: kit clusters per clip, two heaviest = teams, others goalkeeper / referee by position (`scripts/downstream/role_autolabel/`) | done on GSR: players 99.5% P, team split 97.8%; goalkeeper 84% / referee 66% precision, not usable alone |
 | 3 | jersey labeller: SoccerNet legibility + PARSeq readers (Koshkina & Elder, CC BY-NC 3.0, user-approved), pose torso crop (yolo11n-pose), per-crop reads kept when they agree with the track majority (`scripts/downstream/jersey_ocr/`) | done on GSR: test 99.4% precision on 10.0% of crops, 132 of 248 numbered tracks; 2026-12-04: Grad's single-stage model added, both readers must agree: test 99.1% on 13.8% of crops, 208 tracks |
 | 4 | goalkeeper / referee without people: group non-team tracks by kit over a whole match and decide per group: crowd (>= 4 at once = a team), at once, goal area, touchline, numbers (`role_autolabel/gkref.py`) | done on GSR mini-matches: test goalkeeper 84 / 90 (P / R), referee 83 / 94, players 99.5 / 98; numbers add nothing on GSR; full-match check pending |
-| 5 | label SoccerNet footage (Barcelona-City first, test-set clips held out; then other matches): roles from steps 2 + 4, jerseys from step 3 | not started |
-| 6 | fine-tune the crop model's role and digit heads on those labels mixed with GSR; score on GSR and the test set | not started |
+| 5 | label SoccerNet footage: 330 windows of 66 matches, split by match (train 49 / val 6; 11 Barcelona or City matches held out). Roles from steps 2 + 4 plus a one-referee rule, goalkeeper / referee kept only when motion agrees, graphics corners; "other" from position + kit + Qwen (what the person wears); jerseys from step 3, looser + copied along the track, then a Qwen check (`scripts/downstream/trainset/`, `docs/architecture/FOOTAGE_LABELLER.md`) | done 2026-12-05 for train + val: role / team labels (84% of boxes), jersey v2 141,315 crops / 18,205 tracks, "other" 39 tracks (too few: GSR has to carry that class). Roles and teams checked by eye by the user on 48 frames of 24 matches |
+| 6 | fine-tune the crop model's role and digit heads on those labels mixed with GSR; score on GSR and the test set. Planned: crops per track capped (~20), role-balanced sampler across matches, GSR labels as the goalkeeper / referee / other anchor, per-class metrics; a "number visible?" head so the track's jersey can be pooled over readable crops (GSR test F1 83.9 -> 90.7 with an outside legibility model) | not started |
 | 7 | with trusted jerseys: turn the merge and the pitch-metre tracker on in `compile_match.py`; fix the dropped wide shots (calibration rejection) | not started |
 
 ## Rules
 
 - Nothing from the 10 test-set clips goes into training labels.
 - Settings chosen on GSR `select`, frozen for `test`, as everywhere else.
-- Jersey labels are per crop: a crop gets a number only when it shows one (no copying along tracks); roles may be labelled per track.
-- VLMs tried for labels (`docs/results/VLM_PILOT.md`): Ultralytics VLM and Qwen3-VL-8B read numbers poorly (44-45%); roles 73-92% per frame / crop.
+- Jersey labels: since 2026-12-05 a track's agreed number is copied to its crops with legibility >= 0.5 (user's decision: GSR test
+  96.9% precision, +61% crops; ~15% of copied crops do not show the number). Roles may be labelled per track.
+- Unlabelled boxes are left out of training, never used as negatives.
+- No VLM at inference (too slow); Qwen3-VL-8B is used in labelling only ("other", jersey check).
+- More footage later: the user has SoccerNet's full ~500 matches; jersey recall on 30 s windows is limited by footage.
+- VLMs tried for labels (`docs/results/VLM_PILOT.md`): Ultralytics VLM and Qwen3-VL-8B read numbers poorly alone (44-45% per crop);
+  roles 73-92% per frame / crop. Qwen as a check works: asked what a person wears ("other"), and as a second jersey reader (veto).
 - The readers in step 3 are non-commercial (Koshkina CC BY-NC 3.0, Grad CC BY-NC-SA 4.0); weights and their code stay outside the repo (`G:/Sabih/ext`).
